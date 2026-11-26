@@ -24,6 +24,7 @@ final class TrendStore {
 
     interface PointsCallback { void onPoints(List<TrendPoint> points, long revision); }
     interface InsightsCallback { void onInsights(InsightAnalysis analysis, long revision); }
+    interface InsightsForecastCallback { void onResult(InsightAnalysis analysis, BatteryForecaster.Forecast forecast, long revision); }
     interface ClearCallback { void onCleared(boolean success); }
 
     static TrendRepository repository(Context c) {
@@ -122,6 +123,23 @@ final class TrendStore {
             InsightAnalysis result = analysis;
             long snapshotRevision = revision;
             AppWorker.postMain(() -> callback.onInsights(result, snapshotRevision));
+        });
+    }
+
+    static void requestInsightsWithForecast(Context c, BatteryReadings liveReadings, InsightsForecastCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            long now = System.currentTimeMillis();
+            List<TrendPoint> points;
+            try { points = repository(app).points(now, 24 * 3_600_000L); }
+            catch (RuntimeException ignored) { points = Collections.emptyList(); }
+            InsightAnalysis analysis = new InsightAnalysis(points, now);
+            int chosen = CalibrationStore.chosenChargeLimit(app);
+            int limit = chosen > 0 ? chosen : CalibrationStore.learnedChargeLimit(app);
+            BatteryForecaster.Forecast forecast = BatteryForecaster.forecast(
+                    app, points, liveReadings, CalibrationStore.observedCycles(app), limit);
+            long snapshotRevision = revision;
+            AppWorker.postMain(() -> callback.onResult(analysis, forecast, snapshotRevision));
         });
     }
 

@@ -31,4 +31,7 @@
     <string name="widget_sample_wide_secondary" formatted="false">Health 96% · 4,380 mAh</string>
     <string name="widget_sample_square_footer" formatted="false">Health 96% · +900 mA</string>
     <string name="widget_sample_dashboard_footer" formatted="false">Recording · 45% → 68% (+23%)</string>
+
+    <string name="insight_forecast_degradation">Estimated aging pace: ~%1$.1f%%/yr · from temp, load &amp; charge limit</string>
+    <string name="insight_forecast_degradation_projected">Estimated aging pace: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo</string>
 </resources>

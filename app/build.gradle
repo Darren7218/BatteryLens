@@ -23,9 +23,12 @@ android {
             resValue 'string', 'app_name', 'BatteryLens 3.4 Preview'
         }
         release {
+            applicationIdSuffix '.preview33'
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // Personal sideload build: signed with the local debug key so it updates in place.
+            signingConfig signingConfigs.debug
         }
     }
 

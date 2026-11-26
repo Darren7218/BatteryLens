@@ -34,3 +34,8 @@ local.properties
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Python & Foundry working files
+__pycache__/
+*.py[cod]
+foundry/checkpoints/
