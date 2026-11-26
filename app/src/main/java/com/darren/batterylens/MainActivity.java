@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
 
     private TextView healthValue, healthSource, confidenceValue, capacityValue, baselineSummary;
     private TextView autoStatus, autoChip, powerValue, chargeInfo, runtimeValue;
-    private TextView screenDrainValue, idleDrainValue, dailyStress, tempValue, cyclesValue, timeValue;
+    private TextView screenDrainValue, idleDrainValue, dailyStress, forecastDegradation, tempValue, cyclesValue, timeValue;
     private TextView historyValue, sessionSummary, trendSummary, currentValue, voltageValue;
     private TextView chargeStatus, cycleExplanation, observedValue, monitorHelp, rawValue;
     private LinearLayout sessionList;
@@ -79,8 +79,9 @@ public class MainActivity extends Activity {
     private BatteryGaugeView gauge;
     private ProgressBar progress;
     private EditText designCapacityInput;
-    private Button manualButton, notificationsButton;
+    private Button manualButton, notificationsButton, batteryOptButton;
     private Switch autoSwitch;
+    private TextView restartStatusValue;
 
     private int sessionFilter, trendMetric, trendHours = 6, healthWindowDays;
     private List<CalibrationStore.Session> cachedSessions;
@@ -99,6 +100,7 @@ public class MainActivity extends Activity {
 
     private long lastInsightRevision = Long.MIN_VALUE, lastInsightRefresh;
     private InsightAnalysis cachedInsights;
+    private BatteryForecaster.Forecast cachedForecast;
     private boolean insightsLoading;
     private double latestInsightSoc = -1;
     private boolean latestInsightPlugged;
@@ -280,10 +282,12 @@ public class MainActivity extends Activity {
         cachedSessions = null;
         cachedEstimate = null;
         cachedInsights = null;
+        cachedForecast = null;
         lastHistoryRevision = -1L;
         lastTrendRevision = Long.MIN_VALUE;
         lastInsightRevision = Long.MIN_VALUE;
         CalibrationStore.trimMemory();
+        BatteryForecaster.trimMemory();
         SQLiteDatabase.releaseMemory();
     }
 
@@ -551,6 +555,9 @@ public class MainActivity extends Activity {
         insights.addView(runtimeValue, marginTop(12));
         dailyStress = text("Temperature history: collecting observations", 13, secondary, Typeface.NORMAL);
         insights.addView(dailyStress, marginTop(8));
+        forecastDegradation = text("", 13, secondary, Typeface.NORMAL);
+        forecastDegradation.setVisibility(View.GONE);
+        insights.addView(forecastDegradation, marginTop(8));
     }
 
     private void buildTrends(LinearLayout root) {
@@ -690,8 +697,14 @@ public class MainActivity extends Activity {
     private void buildSettings(LinearLayout root) {
         root.addView(text("Make it work for you", 25, primary, Typeface.BOLD));
         LinearLayout setup = section(root, "Background monitoring & restart survival", "Set BatteryLens battery usage to Unrestricted and exempt it from Sleeping / Deep sleeping apps so monitoring continues reliably across screen-off charging and phone restarts.");
+        restartStatusValue = text("", 13, secondary, Typeface.BOLD);
+        setup.addView(restartStatusValue, marginTop(10));
+        batteryOptButton = ghostButton("Battery optimization settings");
+        setup.addView(batteryOptButton, marginTop(10));
+        batteryOptButton.setOnClickListener(v -> openBatteryOptimizationSettings());
+        updateRestartStatus();
         Button settings = ghostButton("Open Android app settings");
-        setup.addView(settings, marginTop(12));
+        setup.addView(settings, marginTop(10));
         settings.setOnClickListener(v -> openAppSettings());
         notificationsButton = ghostButton(areNotificationsAllowed() ? "Notification settings · Enabled" : "Enable notifications");
         setup.addView(notificationsButton, marginTop(10));
@@ -943,6 +956,31 @@ public class MainActivity extends Activity {
         startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
     }
 
+    private void openBatteryOptimizationSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+        } catch (RuntimeException ignored) {
+            openAppSettings();
+        }
+    }
+
+    private void updateRestartStatus() {
+        if (restartStatusValue == null && batteryOptButton == null) return;
+        PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean unrestricted = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        if (restartStatusValue != null) {
+            restartStatusValue.setText(unrestricted
+                    ? "Auto-start after restart: Ready · Unrestricted battery enabled"
+                    : "Auto-start after restart: Battery optimization active · set Unrestricted so Android won't block background recording");
+            restartStatusValue.setTextColor(unrestricted ? accent : warning);
+        }
+        if (batteryOptButton != null) {
+            batteryOptButton.setText(unrestricted
+                    ? "Battery optimization · Unrestricted"
+                    : "Battery optimization settings");
+        }
+    }
+
     private void exportSessions() {
         CalibrationStore.requestHistoryAsync(this, (sessions, estimate, rev) -> {
             if (isGone()) return;
@@ -1153,6 +1191,10 @@ public class MainActivity extends Activity {
     }
 
     private void renderDiagnostics(BatteryReadings r) {
+        updateRestartStatus();
+        if (notificationsButton != null) {
+            notificationsButton.setText(areNotificationsAllowed() ? "Notification settings · Enabled" : "Enable notifications");
+        }
         if (r == null) {
             rawValue.setText("Battery data unavailable.");
             return;
@@ -1204,6 +1246,7 @@ public class MainActivity extends Activity {
         raw.append("Battery exemption  ").append(pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
         String exitNote = CalibrationStore.lastProcessExitNote(this);
         if (!exitNote.isEmpty()) raw.append("\nLast process exit  ").append(exitNote);
+        raw.append("\nOn-device model    ").append(BatteryForecaster.statusLabel());
         raw.append("\n\nReadable cycle probes\n").append(CycleReader.cached().details);
         rawValue.setText(raw.toString());
     }
@@ -1233,10 +1276,11 @@ public class MainActivity extends Activity {
         if (!insightsLoading && (cachedInsights == null || revision != lastInsightRevision
                 || now < lastInsightRefresh || now - lastInsightRefresh >= 60_000)) {
             insightsLoading = true;
-            TrendStore.requestInsights(this, (analysis, loadedRevision) -> {
+            TrendStore.requestInsightsWithForecast(this, r, (analysis, forecast, loadedRevision) -> {
                 insightsLoading = false;
                 if (isGone()) return;
                 cachedInsights = analysis;
+                cachedForecast = forecast;
                 lastInsightRevision = loadedRevision;
                 lastInsightRefresh = System.currentTimeMillis();
                 if (built[0] && selectedPage == 0) renderInsightValues(latestInsightSoc, latestInsightPlugged);
@@ -1247,20 +1291,33 @@ public class MainActivity extends Activity {
 
     private void renderInsightValues(double soc, boolean plugged) {
         InsightAnalysis insights = cachedInsights;
+        BatteryForecaster.Forecast forecast = cachedForecast;
         if (insights == null) {
             screenDrainValue.setText("Collecting");
             idleDrainValue.setText("Collecting");
             runtimeValue.setText("Runtime: collecting unplugged observations");
             dailyStress.setText("Temperature history: collecting observations");
+            if (forecastDegradation != null) forecastDegradation.setVisibility(View.GONE);
             return;
         }
         screenDrainValue.setText(Double.isFinite(insights.screenRate) ? one.format(insights.screenRate) + "%/h" : "Collecting");
         idleDrainValue.setText(Double.isFinite(insights.idleRate) ? one.format(insights.idleRate) + "%/h" : "Collecting");
         double hours = insights.runtimeHours(soc);
-        runtimeValue.setText(plugged ? "Runtime: measured while unplugged only"
-                : Double.isFinite(hours) ? "Observed-use runtime: about " + formatDuration((long) (hours * 3_600_000))
+        if (plugged) {
+            runtimeValue.setText("Runtime: measured while unplugged only");
+        } else if (forecast != null && forecast.tteValid && Double.isFinite(forecast.timeToEmptyHours)) {
+            String obsNote = Double.isFinite(hours)
+                    ? " · linear avg " + formatDuration(Math.round(hours * 3_600_000.0))
+                    : "";
+            runtimeValue.setText("Forecast time-to-empty: about "
+                    + formatDuration(Math.round(forecast.timeToEmptyHours * 3_600_000.0))
+                    + " · on-device model" + obsNote);
+        } else {
+            runtimeValue.setText(Double.isFinite(hours)
+                    ? "Observed-use runtime: about " + formatDuration((long) (hours * 3_600_000))
                     + " · " + (insights.runtimeWellSampled ? "broader sample" : "early estimate")
                     + " from the last 24h" : "Runtime: collecting unplugged observations");
+        }
         dailyStress.setText("Past 24h observed: " + (Double.isFinite(insights.peakTemp)
                 ? "peak " + one.format(insights.peakTemp) + "°C" : "temperature unavailable")
                 + " · ≥35°C " + formatDuration(insights.hotMs35)
@@ -1269,6 +1326,33 @@ public class MainActivity extends Activity {
                     + one.format(insights.recentIdleRate) + " vs " + one.format(insights.baselineIdleRate)
                     + "%/h). Check Android's battery usage for app details." : "")
                 + (insights.hotspotMs > 0 ? "\nHotspot manually marked for " + formatDuration(insights.hotspotMs) : ""));
+        if (forecastDegradation != null) {
+            if (forecast != null && forecast.fadeValid && Double.isFinite(forecast.annualFadePct)) {
+                forecastDegradation.setVisibility(View.VISIBLE);
+                Double checkedHealth = resolveCheckedHealthPercent();
+                if (checkedHealth != null) {
+                    double projectedHealth = Math.max(40.0, checkedHealth - forecast.annualFadePct);
+                    forecastDegradation.setText(getString(
+                            R.string.insight_forecast_degradation_projected,
+                            forecast.annualFadePct, projectedHealth));
+                } else {
+                    forecastDegradation.setText(getString(
+                            R.string.insight_forecast_degradation,
+                            forecast.annualFadePct));
+                }
+            } else {
+                forecastDegradation.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    private Double resolveCheckedHealthPercent() {
+        CalibrationStore.Estimate estimate = cachedEstimate;
+        float design = CalibrationStore.designCapacity(this);
+        if (estimate == null || estimate.fccMah == null || design <= 0f) return null;
+        if (estimate.usedCount < 3 || estimate.relativeMad > 0.10) return null;
+        double health = 100.0 * estimate.fccMah / design;
+        return Double.isFinite(health) && health > 40.0 && health <= 110.0 ? health : null;
     }
 
     private void copyDiagnostics() {

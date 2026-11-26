@@ -14,8 +14,14 @@ import android.os.SystemClock;
 public class MonitorWatchdogJobService extends JobService {
     private static final int JOB_CHARGING = 4101;
     private static final int JOB_WATCHDOG = 4102;
-    private static final long WATCHDOG_INTERVAL_MS = 30 * 60_000L;
-    private static final long CHARGING_REARM_MS = 15 * 60_000L;
+    static final long WATCHDOG_INTERVAL_MS = 15 * 60_000L;
+    static final long CHARGING_IDLE_REARM_MS = 15 * 60_000L;
+    static final long CHARGING_FALLBACK_REARM_MS = 5 * 60_000L;
+    static final long CHARGING_FALLBACK_DEADLINE_MS = 8 * 60_000L;
+
+    static long chargingRearmDelayMs(boolean monitorRunning) {
+        return monitorRunning ? CHARGING_IDLE_REARM_MS : CHARGING_FALLBACK_REARM_MS;
+    }
 
     static void schedule(Context context) {
         if (!CalibrationStore.isAutoEnabled(context)) {
@@ -27,10 +33,11 @@ public class MonitorWatchdogJobService extends JobService {
         ComponentName component = new ComponentName(context, MonitorWatchdogJobService.class);
 
         if (!hasPendingJob(js, JOB_CHARGING)) {
-            scheduleChargingJob(js, component, 0L);
+            scheduleChargingJob(js, component, 0L, 0L);
         }
 
-        if (!hasPendingJob(js, JOB_WATCHDOG)) {
+        JobInfo existingWatchdog = js.getPendingJob(JOB_WATCHDOG);
+        if (existingWatchdog == null || existingWatchdog.getIntervalMillis() != WATCHDOG_INTERVAL_MS) {
             JobInfo watchdog = new JobInfo.Builder(JOB_WATCHDOG, component)
                     .setPeriodic(WATCHDOG_INTERVAL_MS)
                     .setPersisted(true)
@@ -39,11 +46,12 @@ public class MonitorWatchdogJobService extends JobService {
         }
     }
 
-    private static void scheduleChargingJob(JobScheduler js, ComponentName component, long minLatencyMs) {
+    private static void scheduleChargingJob(JobScheduler js, ComponentName component, long minLatencyMs, long deadlineMs) {
         JobInfo.Builder charging = new JobInfo.Builder(JOB_CHARGING, component)
                 .setRequiresCharging(true)
                 .setPersisted(true);
         if (minLatencyMs > 0L) charging.setMinimumLatency(minLatencyMs);
+        if (deadlineMs > minLatencyMs) charging.setOverrideDeadline(deadlineMs);
         if (Build.VERSION.SDK_INT >= 26) charging.setRequiresBatteryNotLow(false);
         js.schedule(charging.build());
     }
@@ -66,14 +74,16 @@ public class MonitorWatchdogJobService extends JobService {
         }
         final boolean isChargingJob = params != null && params.getJobId() == JOB_CHARGING;
         if (BatteryMonitorService.running || BatteryMonitorService.starting) {
-            if (isChargingJob) rearmChargingJob(this);
+            if (isChargingJob) rearmChargingJob(this, false);
             return false;
         }
         final Context app = getApplicationContext();
+        final boolean[] wasPlugged = new boolean[1];
         AppWorker.execute(() -> {
             try {
                 BatteryReadings r = BatteryReadings.read(app);
                 if (r != null) {
+                    wasPlugged[0] = r.isPlugged();
                     CalibrationStore.observeOnWorker(app, r);
                     PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
                     boolean interactive = pm != null && pm.isInteractive();
@@ -82,6 +92,7 @@ public class MonitorWatchdogJobService extends JobService {
                             System.currentTimeMillis(), SystemClock.elapsedRealtime(),
                             TrendStore.bootCount(app), r.soc, r.currentNowMa(), r.temperatureC(),
                             r.isPlugged(), interactive, pm != null, hotspot));
+                    BatteryWidgetUpdater.updateAllIfPinned(app, r);
                 }
             } finally {
                 AppWorker.postMain(() -> {
@@ -91,7 +102,8 @@ public class MonitorWatchdogJobService extends JobService {
                         BatteryMonitorService.startFromBackground(app);
                     }
                     if (isChargingJob && CalibrationStore.isAutoEnabled(app)) {
-                        rearmChargingJob(app);
+                        boolean alive = BatteryMonitorService.running || BatteryMonitorService.starting;
+                        rearmChargingJob(app, !alive && wasPlugged[0]);
                     }
                     jobFinished(params, false);
                 });
@@ -100,10 +112,13 @@ public class MonitorWatchdogJobService extends JobService {
         return true;
     }
 
-    private static void rearmChargingJob(Context context) {
+    private static void rearmChargingJob(Context context, boolean useFallbackDeadline) {
         JobScheduler js = (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         if (js == null) return;
-        scheduleChargingJob(js, new ComponentName(context, MonitorWatchdogJobService.class), CHARGING_REARM_MS);
+        boolean alive = BatteryMonitorService.running || BatteryMonitorService.starting;
+        long delayMs = chargingRearmDelayMs(alive);
+        long deadlineMs = useFallbackDeadline ? CHARGING_FALLBACK_DEADLINE_MS : 0L;
+        scheduleChargingJob(js, new ComponentName(context, MonitorWatchdogJobService.class), delayMs, deadlineMs);
     }
 
     @Override public boolean onStopJob(JobParameters params) {

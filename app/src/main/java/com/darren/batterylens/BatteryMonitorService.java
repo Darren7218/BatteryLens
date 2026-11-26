@@ -24,7 +24,8 @@ import android.os.SystemClock;
 
 /** Lightweight foreground monitor with adaptive sampling, debounced updates, and restart recovery. */
 public class BatteryMonitorService extends Service {
-    private static final String CHANNEL = "battery_monitor";
+    private static final String LEGACY_CHANNEL = "battery_monitor";
+    private static final String CHANNEL = "battery_monitor_silent";
     private static final String ALERTS = "battery_alerts";
     private static final String STOP = "com.darren.batterylens.STOP_MONITOR";
     private static final String REFRESH_NOTIF = "com.darren.batterylens.REFRESH_NOTIFICATION";
@@ -149,23 +150,32 @@ public class BatteryMonitorService extends Service {
         PendingIntent open = PendingIntent.getActivity(app, 2, new Intent(app, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), flags);
         String msg = blockedBySystem
-                ? "Android paused background startup after restart. Tap to resume automatic health monitoring."
-                : "Tap to resume automatic battery health monitoring.";
-        Notification n = builderFor(app, ALERTS)
+                ? "Silent fallback is recording in the background after restart. Tap once to restore full live monitoring."
+                : "Tap once to restore full live battery monitoring.";
+        Notification.Builder b = builderFor(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("BatteryLens monitoring paused")
+                .setContentTitle("BatteryLens background fallback")
                 .setContentText(msg)
                 .setStyle(new Notification.BigTextStyle().bigText(msg))
                 .setContentIntent(open)
-                .setAutoCancel(true)
-                .build();
-        nm.notify(NOTIF_RESUME, n);
+                .setVisibility(Notification.VISIBILITY_SECRET)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true);
+        nm.notify(NOTIF_RESUME, b.build());
         rt.edit().putBoolean("boot_block_notified", true).apply();
     }
 
     private static void ensureChannels(NotificationManager manager) {
         if (Build.VERSION.SDK_INT < 26 || manager == null) return;
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Battery monitoring", NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel silentMonitor = new NotificationChannel(
+                CHANNEL, "Silent battery monitoring", NotificationManager.IMPORTANCE_MIN);
+        silentMonitor.setSound(null, null);
+        silentMonitor.enableVibration(false);
+        silentMonitor.enableLights(false);
+        silentMonitor.setShowBadge(false);
+        silentMonitor.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
+        manager.createNotificationChannel(silentMonitor);
+        manager.deleteNotificationChannel(LEGACY_CHANNEL);
         manager.createNotificationChannel(new NotificationChannel(ALERTS, "Charge and temperature alerts", NotificationManager.IMPORTANCE_DEFAULT));
     }
 
@@ -177,7 +187,14 @@ public class BatteryMonitorService extends Service {
     @SuppressWarnings("deprecation")
     private static Notification.Builder builderForLegacy(Context c, String channelId) {
         Notification.Builder b = new Notification.Builder(c);
-        b.setPriority(CHANNEL.equals(channelId) ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+        if (CHANNEL.equals(channelId)) {
+            b.setPriority(Notification.PRIORITY_MIN)
+                    .setSound(null)
+                    .setVibrate(new long[0])
+                    .setDefaults(0);
+        } else {
+            b.setPriority(Notification.PRIORITY_DEFAULT);
+        }
         return b;
     }
 
@@ -441,13 +458,13 @@ public class BatteryMonitorService extends Service {
                 .setContentIntent(openAppIntent)
                 .setColor(0xFF6DEBD1)
                 .setCategory(Notification.CATEGORY_STATUS)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setVisibility(Notification.VISIBILITY_SECRET)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setShowWhen(false)
                 .addAction(stopAction);
         if (Build.VERSION.SDK_INT >= 31) {
-            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED);
         }
         return b.build();
     }

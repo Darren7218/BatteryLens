@@ -497,7 +497,11 @@ final class CalibrationStore {
 
     static void onBootAsync(Context c) {
         Context app = c.getApplicationContext();
-        AppWorker.execute(() -> onBootOnWorker(app));
+        AppWorker.execute(() -> onBootOnWorker(app, BatteryMonitorService.running || BatteryMonitorService.starting));
+    }
+
+    static boolean shouldRunBootCleanup(int lastHandledBoot, int currentBoot) {
+        return currentBoot < 0 || lastHandledBoot != currentBoot;
     }
 
     static synchronized boolean startSession(Context c, String source) {
@@ -745,14 +749,25 @@ final class CalibrationStore {
         return s;
     }
 
-    private static synchronized void onBootOnWorker(Context c) {
+    static synchronized void onBootOnWorker(Context c, boolean monitorStarted) {
         ensureRuntimeLoaded(c);
+        int currentBoot = TrendStore.bootCount(c);
+        SharedPreferences rt = runtimePrefs(c);
+        int lastHandledBoot = rt.getInt("last_handled_boot", Integer.MIN_VALUE);
+        if (!shouldRunBootCleanup(lastHandledBoot, currentBoot)) {
+            return;
+        }
         finishCheckpointOnWorker(c, "Phone restarted; saved last observed segment");
         cyclePrevPresent = false;
         cyclePrevSoc = -1f;
-        runtimePrefs(c).edit().remove("cycle_previous_soc").apply();
+        rt.edit()
+                .remove("cycle_previous_soc")
+                .putInt("last_handled_boot", currentBoot)
+                .apply();
         setLastNote(c, isAutoEnabled(c)
-                ? "Phone restarted. Monitoring resumed automatically."
+                ? (monitorStarted
+                        ? "Phone restarted. Silent monitoring resumed automatically."
+                        : "Phone restarted. Recording silently via background fallback.")
                 : "Phone restarted. Enable monitoring to resume.");
     }
 

@@ -1,5 +1,6 @@
 package com.darren.batterylens;
 
+import android.content.Intent;
 import android.os.BatteryManager;
 import org.junit.Test;
 
@@ -92,5 +93,36 @@ public class BatteryMonitorServicePolicyTest {
         assertTrue(BatteryMonitorService.shouldPostMonitorNotification(true, "80% • Paused at limit", ""));
         assertFalse(BatteryMonitorService.shouldPostMonitorNotification(true, "80% • Paused at limit", "80% • Paused at limit"));
         assertTrue(BatteryMonitorService.shouldPostMonitorNotification(true, "81% • Charging", "80% • Paused at limit"));
+    }
+
+    @Test
+    public void powerEventReceiverMatchesBootUnlockAndUpgradeActions() {
+        assertTrue(PowerEventReceiver.isBootAction(Intent.ACTION_BOOT_COMPLETED));
+        assertTrue(PowerEventReceiver.isBootAction(Intent.ACTION_USER_UNLOCKED));
+        assertTrue(PowerEventReceiver.isBootAction("android.intent.action.QUICKBOOT_POWERON"));
+        assertTrue(PowerEventReceiver.isBootAction("com.htc.intent.action.QUICKBOOT_POWERON"));
+        assertFalse(PowerEventReceiver.isBootAction(Intent.ACTION_MY_PACKAGE_REPLACED));
+        assertFalse(PowerEventReceiver.isBootAction(Intent.ACTION_BATTERY_CHANGED));
+
+        assertTrue(PowerEventReceiver.isResumeAction(Intent.ACTION_MY_PACKAGE_REPLACED));
+        assertTrue(PowerEventReceiver.isResumeAction(Intent.ACTION_USER_UNLOCKED));
+        assertFalse(PowerEventReceiver.isResumeAction(Intent.ACTION_BATTERY_CHANGED));
+    }
+
+    @Test
+    public void bootCleanupDeduplicatesSameBootCount() {
+        assertTrue(CalibrationStore.shouldRunBootCleanup(Integer.MIN_VALUE, 12));
+        assertFalse(CalibrationStore.shouldRunBootCleanup(12, 12));
+        assertTrue(CalibrationStore.shouldRunBootCleanup(12, 13));
+        assertTrue(CalibrationStore.shouldRunBootCleanup(12, -1));
+    }
+
+    @Test
+    public void watchdogFallbackChargingRearmStaysInsideMaxSessionGap() {
+        long fallbackDelay = MonitorWatchdogJobService.chargingRearmDelayMs(false);
+        assertEquals(5 * 60_000L, fallbackDelay);
+        assertTrue(fallbackDelay < MeasurementRules.MAX_GAP_MS);
+        assertTrue(MonitorWatchdogJobService.CHARGING_FALLBACK_DEADLINE_MS < MeasurementRules.MAX_GAP_MS);
+        assertEquals(15 * 60_000L, MonitorWatchdogJobService.chargingRearmDelayMs(true));
     }
 }
