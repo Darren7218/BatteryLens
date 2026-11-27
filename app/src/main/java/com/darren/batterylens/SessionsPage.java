@@ -1,6 +1,5 @@
 package com.darren.batterylens;
 
-import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -74,7 +73,7 @@ final class SessionsPage {
 
         Button clear = ui.ghostButton(R.string.btn_clear_sessions);
         root.addView(clear, ui.marginTop(10));
-        clear.setOnClickListener(v -> new AlertDialog.Builder(host)
+        clear.setOnClickListener(v -> ui.dialogBuilder()
                 .setTitle(R.string.dialog_clear_sessions_title)
                 .setMessage(R.string.dialog_clear_sessions_msg)
                 .setNegativeButton(R.string.btn_keep_history, null)
@@ -108,7 +107,7 @@ final class SessionsPage {
         sessionSummary.setText(ui.str(R.string.sessions_summary_fmt, sessions.size(), eligible, ui.formatDuration(duration)));
         sessionList.removeAllViews();
         int shown = 0;
-        int tileRipple = Color.argb(44, 109, 235, 209);
+        int tileRipple = ui.tileRipple;
         for (int i = sessions.size() - 1; i >= 0; i--) {
             CalibrationStore.Session s = sessions.get(i);
             if (sessionFilter == 1 && !s.used || sessionFilter == 2 && s.used) continue;
@@ -174,6 +173,7 @@ final class SessionsPage {
                 + "\nNet charge added: " + (Double.isFinite(charged) ? ui.zero.format(charged) + " mAh" : "Unavailable")
                 + "\nAverage net current: " + (Double.isFinite(charged) && s.durationMs() >= 60_000 ? ui.zero.format(charged * 3_600_000 / s.durationMs()) + " mA" : "Unavailable")
                 + "\nEstimated net energy: " + (Double.isFinite(energyWh) ? ui.one.format(energyWh) + " Wh" : "Unavailable")
+                + "\nPeak charging power: " + (Double.isFinite(s.peakPowerW) ? ui.one.format(s.peakPowerW) + " W" : "Unavailable")
                 + "\nPower source: " + host.plugName(s.plugType)
                 + "\nHotspot marked: " + (s.hotspotMarked ? "Yes (manual)" : "No")
                 + "\nCapacity estimate: " + (Double.isFinite(s.fccMah) ? ui.zero.format(s.fccMah) + " mAh" : "Unavailable")
@@ -184,14 +184,14 @@ final class SessionsPage {
                 + "\nTemperature: " + (Double.isFinite(s.minTemp) && Double.isFinite(s.maxTemp) ? ui.one.format(s.minTemp) + "–" + ui.one.format(s.maxTemp) + "°C" : "Unavailable")
                 + "\nObservations: " + s.samples + " · " + s.source
                 + "\n\n" + (s.used ? "Eligible for median filtering. " : "Excluded from health estimate. ") + s.reason;
-        new AlertDialog.Builder(host).setTitle(R.string.dialog_session_title)
+        ui.dialogBuilder().setTitle(R.string.dialog_session_title)
                 .setMessage(detail)
                 .setNegativeButton(R.string.btn_delete_session, (dialog, which) -> confirmDeleteSession(s))
                 .setPositiveButton(R.string.done_label, null).show();
     }
 
     private void confirmDeleteSession(CalibrationStore.Session s) {
-        new AlertDialog.Builder(host)
+        ui.dialogBuilder()
                 .setTitle(R.string.dialog_delete_session_title)
                 .setMessage(R.string.dialog_delete_session_msg)
                 .setNegativeButton(R.string.btn_keep, null)

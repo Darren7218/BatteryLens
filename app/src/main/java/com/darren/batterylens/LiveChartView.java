@@ -7,8 +7,11 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 import java.text.SimpleDateFormat;
 import java.util.Collections;
 import java.util.Date;
@@ -16,11 +19,15 @@ import java.util.List;
 import java.util.Locale;
 
 final class LiveChartView extends View {
-    private static final int COLOR_GRID = Color.rgb(38, 60, 68);
-    private static final int COLOR_TEXT = Color.rgb(167, 189, 197);
-    private static final int COLOR_SOC = Color.rgb(109, 235, 209);
-    private static final int COLOR_CURRENT = Color.rgb(103, 192, 255);
-    private static final int COLOR_TEMP = Color.rgb(255, 196, 92);
+    private final int gridColor;
+    private final int textColor;
+    private final int socColor;
+    private final int currentColor;
+    private final int tempColor;
+    private final int pillFillColor;
+    private final int pillStrokeColor;
+    private final int pillTextColor;
+    private final int centerDotColor;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -28,19 +35,38 @@ final class LiveChartView extends View {
     private final Paint areaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path linePath = new Path();
     private final Path fillPath = new Path();
+    private final RectF readoutBox = new RectF();
     private final Date tempDate = new Date();
     private final float density;
     private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dayClock = new SimpleDateFormat("MMM d", Locale.getDefault());
+    private final SimpleDateFormat scrubClock = new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault());
     private List<TrendPoint> points = Collections.emptyList();
+    private long[] pointTimes = new long[0];
+    private boolean[] pointValid = new boolean[0];
     private int metric;
     private int shaderColor;
     private float shaderBottom = -1f;
+    private int selectedIndex = -1;
+    private float plotLeft, plotRight, plotTop, plotBottom;
+    private long plotFirstTime, plotLastTime;
+    private double plotMin, plotMax;
 
     LiveChartView(Context c) {
         super(c);
+        boolean light = UiKit.isLightTheme(c);
+        gridColor = light ? Color.rgb(207, 221, 227) : Color.rgb(38, 60, 68);
+        textColor = light ? Color.rgb(74, 98, 108) : Color.rgb(167, 189, 197);
+        socColor = light ? Color.rgb(11, 138, 114) : Color.rgb(109, 235, 209);
+        currentColor = light ? Color.rgb(13, 110, 194) : Color.rgb(103, 192, 255);
+        tempColor = light ? Color.rgb(184, 107, 0) : Color.rgb(255, 196, 92);
+        pillFillColor = light ? Color.rgb(255, 255, 255) : Color.rgb(13, 27, 34);
+        pillStrokeColor = light ? Color.rgb(158, 197, 206) : Color.rgb(52, 92, 102);
+        pillTextColor = light ? Color.rgb(15, 32, 39) : Color.rgb(244, 247, 252);
+        centerDotColor = light ? Color.WHITE : Color.rgb(18, 35, 43);
+
         density = c.getResources().getDisplayMetrics().density;
-        gridPaint.setColor(COLOR_GRID);
+        gridPaint.setColor(gridColor);
         gridPaint.setStyle(Paint.Style.STROKE);
         gridPaint.setStrokeWidth(dp(1));
         gridPaint.setPathEffect(new DashPathEffect(new float[]{dp(4), dp(4)}, 0));
@@ -55,32 +81,99 @@ final class LiveChartView extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
+    /** Returns the valid reading index closest in horizontal pixel space to touchX, or -1 if none. */
+    static int findNearestValidIndex(
+            long[] times, boolean[] valid, long firstTime, long lastTime,
+            float left, float right, float touchX) {
+        if (times == null || valid == null || times.length == 0 || times.length != valid.length || right <= left) {
+            return -1;
+        }
+        int bestIdx = -1;
+        double bestDist = Double.POSITIVE_INFINITY;
+        double spanX = right - left;
+        double spanT = (double) lastTime - (double) firstTime;
+        for (int i = 0; i < times.length; i++) {
+            if (!valid[i]) continue;
+            double x = firstTime == lastTime || spanT <= 0.0
+                    ? (left + right) * 0.5
+                    : left + spanX * (times[i] - firstTime) / spanT;
+            double d = Math.abs(x - touchX);
+            if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
     void setData(List<TrendPoint> data, int metric) {
         this.points = data == null ? Collections.emptyList() : data;
         this.metric = metric;
+        this.selectedIndex = -1;
+        int n = this.points.size();
+        this.pointTimes = new long[n];
+        this.pointValid = new boolean[n];
         String name = metric == 0 ? "Battery level" : metric == 1 ? "Current" : "Temperature";
-        double latest = this.points.isEmpty() ? Double.NaN : value(this.points.get(this.points.size() - 1));
+        double latest = this.points.isEmpty() ? Double.NaN : value(this.points.get(n - 1));
         double minV = Double.POSITIVE_INFINITY, maxV = Double.NEGATIVE_INFINITY;
-        for (int i = 0; i < this.points.size(); i++) {
-            double v = value(this.points.get(i));
+        for (int i = 0; i < n; i++) {
+            TrendPoint p = this.points.get(i);
+            pointTimes[i] = p.time;
+            double v = value(p);
             if (Double.isFinite(v)) {
+                pointValid[i] = true;
                 if (v < minV) minV = v;
                 if (v > maxV) maxV = v;
             }
         }
         String rangePart = Double.isFinite(minV) && Double.isFinite(maxV)
                 ? ", range " + label(minV) + " to " + label(maxV) : "";
-        setContentDescription(name + " chart, " + this.points.size() + " readings" + rangePart + ". Latest: "
+        setContentDescription(name + " chart, " + n + " readings" + rangePart + ". Latest: "
                 + (Double.isFinite(latest) ? label(latest) : "unavailable") + ". Gaps indicate missing observations.");
         invalidate();
     }
 
     void releaseMemory() {
         points = Collections.emptyList();
+        pointTimes = new long[0];
+        pointValid = new boolean[0];
+        selectedIndex = -1;
         linePath.reset();
         fillPath.reset();
         areaPaint.setShader(null);
         shaderBottom = -1f;
+    }
+
+    @Override public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (points.isEmpty() || plotRight <= plotLeft) return super.onTouchEvent(event);
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+            int nearest = findNearestValidIndex(pointTimes, pointValid, plotFirstTime, plotLastTime,
+                    plotLeft, plotRight, event.getX());
+            if (nearest >= 0) {
+                ViewParent parent = getParent();
+                if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+                if (nearest != selectedIndex) {
+                    selectedIndex = nearest;
+                    invalidate();
+                }
+                return true;
+            }
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            ViewParent parent = getParent();
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+            if (selectedIndex >= 0) {
+                selectedIndex = -1;
+                invalidate();
+            }
+            if (action == MotionEvent.ACTION_UP) performClick();
+            return true;
+        }
+        return super.onTouchEvent(event);
     }
 
     private double value(TrendPoint p) {
@@ -89,12 +182,21 @@ final class LiveChartView extends View {
     }
 
     private String label(double n) {
+        return String.format(Locale.getDefault(), metric == 2 ? "%.1f°" : "%.0f", n)
+                + (metric == 0 ? "%" : metric == 1 ? " mA" : "C");
+    }
+
+    private String axisLabel(double n) {
         return String.format(Locale.getDefault(), metric == 2 ? "%.1f°" : "%.0f", n) + (metric == 0 ? "%" : "");
     }
 
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
         float left = dp(58), right = getWidth() - dp(12), top = dp(18), bottom = getHeight() - dp(32);
+        plotLeft = left;
+        plotRight = right;
+        plotTop = top;
+        plotBottom = bottom;
         paint.setTextSize(dp(11));
         paint.setStrokeWidth(dp(1));
         paint.setStyle(Paint.Style.FILL);
@@ -109,9 +211,9 @@ final class LiveChartView extends View {
             }
         }
         if (valid == 0) {
-            paint.setColor(COLOR_TEXT);
+            paint.setColor(textColor);
             paint.setTextAlign(Paint.Align.CENTER);
-            c.drawText("No readings in this time window", getWidth() / 2f, getHeight() / 2f, paint);
+            c.drawText(getContext().getString(R.string.chart_no_readings), getWidth() / 2f, getHeight() / 2f, paint);
             return;
         }
         if (metric == 0) {
@@ -123,12 +225,17 @@ final class LiveChartView extends View {
             max += pad;
         }
         long first = points.get(0).time, last = points.get(points.size() - 1).time;
+        plotFirstTime = first;
+        plotLastTime = last;
+        plotMin = min;
+        plotMax = max;
+
         for (int i = 0; i <= 2; i++) {
             float y = top + (bottom - top) * i / 2;
             c.drawLine(left, y, right, y, gridPaint);
-            paint.setColor(COLOR_TEXT);
+            paint.setColor(textColor);
             paint.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(label(max - (max - min) * i / 2), left - dp(7), y + dp(4), paint);
+            c.drawText(axisLabel(max - (max - min) * i / 2), left - dp(7), y + dp(4), paint);
         }
 
         float baselineY = (metric == 1 && min < 0 && max > 0)
@@ -136,12 +243,12 @@ final class LiveChartView extends View {
                 : bottom;
         if (metric == 1 && min < 0 && max > 0) {
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(Color.argb(95, 167, 189, 197));
+            paint.setColor(Color.argb(95, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
             c.drawLine(left, baselineY, right, baselineY, paint);
             paint.setStyle(Paint.Style.FILL);
         }
 
-        int seriesColor = metric == 2 ? COLOR_TEMP : metric == 1 ? COLOR_CURRENT : COLOR_SOC;
+        int seriesColor = metric == 2 ? tempColor : metric == 1 ? currentColor : socColor;
         if (shaderColor != seriesColor || shaderBottom != bottom) {
             shaderColor = seriesColor;
             shaderBottom = bottom;
@@ -200,14 +307,58 @@ final class LiveChartView extends View {
         }
         c.drawPath(fillPath, areaPaint);
         c.drawPath(linePath, linePaint);
-        if (valid > 0) {
+        if (valid > 0 && selectedIndex < 0) {
             paint.setColor(Color.argb(72, Color.red(seriesColor), Color.green(seriesColor), Color.blue(seriesColor)));
             c.drawCircle(lastValidX, lastValidY, dp(5.5f), paint);
             paint.setColor(seriesColor);
             c.drawCircle(lastValidX, lastValidY, dp(3f), paint);
         }
 
-        paint.setColor(COLOR_TEXT);
+        if (selectedIndex >= 0 && selectedIndex < n) {
+            TrendPoint sel = points.get(selectedIndex);
+            double selVal = value(sel);
+            if (Double.isFinite(selVal)) {
+                float sx = first == last ? (left + right) / 2
+                        : left + (right - left) * (sel.time - first) / (last - first);
+                float sy = bottom - (float) ((selVal - plotMin) / (plotMax - plotMin)) * (bottom - top);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1.2f));
+                paint.setColor(Color.argb(140, Color.red(seriesColor), Color.green(seriesColor), Color.blue(seriesColor)));
+                c.drawLine(sx, top, sx, bottom, paint);
+
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.argb(72, Color.red(seriesColor), Color.green(seriesColor), Color.blue(seriesColor)));
+                c.drawCircle(sx, sy, dp(7.5f), paint);
+                paint.setColor(seriesColor);
+                c.drawCircle(sx, sy, dp(4f), paint);
+                paint.setColor(centerDotColor);
+                c.drawCircle(sx, sy, dp(1.8f), paint);
+
+                tempDate.setTime(sel.time);
+                SimpleDateFormat readoutClock = (last - first >= 24 * 3_600_000L) ? scrubClock : clock;
+                String readout = readoutClock.format(tempDate) + " · " + label(selVal);
+                paint.setTextSize(dp(11));
+                float textW = paint.measureText(readout);
+                float pillW = textW + dp(16);
+                float pillH = dp(22);
+                float pillX = Math.max(left, Math.min(right - pillW, sx - pillW / 2f));
+                float pillY = dp(2);
+                readoutBox.set(pillX, pillY, pillX + pillW, pillY + pillH);
+                paint.setColor(pillFillColor);
+                c.drawRoundRect(readoutBox, pillH / 2f, pillH / 2f, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1));
+                paint.setColor(pillStrokeColor);
+                c.drawRoundRect(readoutBox, pillH / 2f, pillH / 2f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(pillTextColor);
+                paint.setTextAlign(Paint.Align.CENTER);
+                float textY = readoutBox.centerY() - (paint.descent() + paint.ascent()) / 2f;
+                c.drawText(readout, readoutBox.centerX(), textY, paint);
+            }
+        }
+
+        paint.setColor(textColor);
         paint.setTextAlign(Paint.Align.LEFT);
         SimpleDateFormat formatter = last - first >= 24 * 3_600_000L ? dayClock : clock;
         tempDate.setTime(first);

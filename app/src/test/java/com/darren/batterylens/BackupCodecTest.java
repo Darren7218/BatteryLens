@@ -20,6 +20,7 @@ public class BackupCodecTest {
         src.heatTarget = 40;
         src.lowTarget = 15;
         src.hotspotMarker = true;
+        src.themeMode = UiKit.THEME_LIGHT;
         src.observedCycles = 12.34f;
         src.observedSinceMs = 1_700_000_000_000L;
         src.forecastScale = 1.12f;
@@ -34,6 +35,7 @@ public class BackupCodecTest {
         s.startUah = 1_100_000L;
         s.endUah = 3_740_000L;
         s.fccMah = 4400.0;
+        s.peakPowerW = 24.5;
         s.source = "auto";
         s.quality = "Good";
         s.used = true;
@@ -54,6 +56,7 @@ public class BackupCodecTest {
         assertEquals(40, decoded.heatTarget);
         assertEquals(15, decoded.lowTarget);
         assertTrue(decoded.hotspotMarker);
+        assertEquals(UiKit.THEME_LIGHT, decoded.themeMode);
         assertEquals(12.34f, decoded.observedCycles, 0.01f);
         assertEquals(1_700_000_000_000L, decoded.observedSinceMs);
         assertEquals(1.12f, decoded.forecastScale, 0.001f);
@@ -61,6 +64,7 @@ public class BackupCodecTest {
         assertEquals(6, decoded.forecastCheckCount);
         assertEquals(1, decoded.sessions.size());
         assertEquals(4400.0, decoded.sessions.get(0).fccMah, 0.01);
+        assertEquals(24.5, decoded.sessions.get(0).peakPowerW, 0.01);
         assertTrue(decoded.sessions.get(0).used);
         assertEquals(1, decoded.trends.size());
         assertEquals(84.0, decoded.trends.get(0).soc, 0.01);

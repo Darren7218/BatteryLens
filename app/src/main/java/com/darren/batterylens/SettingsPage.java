@@ -1,7 +1,6 @@
 package com.darren.batterylens;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -38,6 +37,7 @@ final class SettingsPage {
     private LinearLayout chargeTargetBar;
     private LinearLayout heatTargetBar;
     private LinearLayout lowTargetBar;
+    private LinearLayout themeBar;
     private EditText designCapacityInput;
     private boolean built;
     private boolean syncingPrefs;
@@ -120,6 +120,18 @@ final class SettingsPage {
             }
         });
 
+        LinearLayout appearance = ui.section(root, R.string.section_appearance, R.string.subtitle_appearance);
+        themeBar = ui.segmentedBar(
+                new int[]{R.string.theme_dark, R.string.theme_light, R.string.theme_system},
+                UiKit.themeMode(host), idx -> {
+                    if (syncingPrefs) return;
+                    if (idx != UiKit.themeMode(host)) {
+                        UiKit.setThemeMode(host, idx);
+                        host.recreate();
+                    }
+                });
+        appearance.addView(themeBar, ui.marginTop(12));
+
         LinearLayout limit = ui.section(root, R.string.section_limit, R.string.subtitle_limit);
         limitButton = ui.ghostButton(R.string.limit_auto);
         limitButton.setText(chargeLimitButtonText(CalibrationStore.chosenChargeLimit(host)));
@@ -130,13 +142,13 @@ final class SettingsPage {
                     ui.str(R.string.pct_90), ui.str(R.string.pct_95), ui.str(R.string.pct_100), "Other…"
             };
             int[] values = {0, 80, 85, 90, 95, 100};
-            new AlertDialog.Builder(host).setTitle(R.string.dialog_limit_title).setItems(options, (d, index) -> {
+            ui.dialogBuilder().setTitle(R.string.dialog_limit_title).setItems(options, (d, index) -> {
                 if (index == values.length) {
                     EditText input = new EditText(host);
                     input.setInputType(InputType.TYPE_CLASS_NUMBER);
                     input.setHint(R.string.hint_custom_limit);
                     input.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(10));
-                    new AlertDialog.Builder(host).setTitle(R.string.dialog_custom_limit_title)
+                    ui.dialogBuilder().setTitle(R.string.dialog_custom_limit_title)
                             .setView(input).setNegativeButton(R.string.cancel_label, null)
                             .setPositiveButton(R.string.save_label, (dialog, which) -> {
                                 try {
@@ -243,7 +255,7 @@ final class SettingsPage {
 
         Button resetCal = ui.ghostButton(R.string.btn_reset_forecast_cal);
         diagnostics.addView(resetCal, ui.marginTop(10));
-        resetCal.setOnClickListener(v -> new AlertDialog.Builder(host)
+        resetCal.setOnClickListener(v -> ui.dialogBuilder()
                 .setTitle(R.string.dialog_reset_cal_title)
                 .setMessage(R.string.dialog_reset_cal_msg)
                 .setNegativeButton(R.string.cancel_label, null)
@@ -286,6 +298,9 @@ final class SettingsPage {
             }
             if (lowTargetBar != null) {
                 ui.updateSegmentedBar(lowTargetBar, selectedIndex(p.getInt("low_target", 0), LOW_TARGETS, 0));
+            }
+            if (themeBar != null) {
+                ui.updateSegmentedBar(themeBar, UiKit.themeMode(host));
             }
         } finally {
             syncingPrefs = false;

@@ -185,6 +185,10 @@
     <string name="window_all">All</string>
     <string name="trends_waiting">Waiting for readings</string>
     <string name="trends_empty">No readings yet. Keep the app open or enable monitoring to build your chart.</string>
+    <string name="chart_no_readings">No readings in this time window</string>
+    <string name="chart_complete_session">Complete a monitored charge to begin</string>
+    <string name="chart_older">older</string>
+    <string name="chart_newer">newer</string>
     <string name="trends_temp_range_fmt">%1$s–%2$s°C</string>
     <string name="trends_drain_fmt">%1$s percentage points/hour</string>
     <string name="trends_summary_fmt">%1$d readings · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</string>
@@ -268,6 +272,12 @@
     <string name="btn_add_widget">Add selected widget</string>
     <string name="btn_how_widget">How to add widget</string>
     <string name="toast_widget_hint">Long-press your Home screen → Widgets → BatteryLens</string>
+
+    <string name="section_appearance">Appearance</string>
+    <string name="subtitle_appearance">Switch between BatteryLens Dark, Light, or follow Android\'s system theme.</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
 
     <string name="section_limit">Battery Protection limit</string>
     <string name="subtitle_limit">Set the charge limit configured on your phone, or leave it on Auto. Auto recognizes common limits when Android reports charging stopped.</string>

@@ -7,18 +7,27 @@ import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 final class HealthChartView extends View {
     private static final int MAX_POINTS = 12;
     private static final double[] GUIDES = {80, 90, 100};
     private static final String[] GUIDE_LABELS = {"80%", "90%", "100%"};
-    private static final int ACCENT = Color.rgb(109, 235, 209);
 
+    private final int accentColor;
+    private final int pillFillColor;
+    private final int pillStrokeColor;
+    private final int pillTextColor;
     private final Paint grid = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint area = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -27,33 +36,54 @@ final class HealthChartView extends View {
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path linePath = new Path();
     private final Path fillPath = new Path();
+    private final RectF readoutBox = new RectF();
+    private final SimpleDateFormat dayFormat = new SimpleDateFormat("MMM d", Locale.getDefault());
+    private final Date tempDate = new Date();
     private final float density;
     private final List<Double> health = new ArrayList<>(MAX_POINTS);
+    private final List<Double> fccValues = new ArrayList<>(MAX_POINTS);
+    private final List<Long> endTimes = new ArrayList<>(MAX_POINTS);
     private List<CalibrationStore.Session> lastSessions;
     private float lastDesign = Float.NaN;
     private int lastDays = -1;
     private float cachedPlotBottom = -1f;
+    private int selectedIndex = -1;
+    private float plotLeft, plotWidth;
 
     HealthChartView(Context context) {
         super(context);
+        boolean light = UiKit.isLightTheme(context);
+        accentColor = light ? Color.rgb(11, 138, 114) : Color.rgb(109, 235, 209);
+        pillFillColor = light ? Color.WHITE : Color.rgb(13, 27, 34);
+        pillStrokeColor = light ? Color.rgb(158, 197, 206) : Color.rgb(52, 92, 102);
+        pillTextColor = light ? Color.rgb(15, 32, 39) : Color.rgb(244, 247, 252);
+
         density = context.getResources().getDisplayMetrics().density;
-        grid.setColor(Color.rgb(46, 68, 78));
+        grid.setColor(light ? Color.rgb(207, 221, 227) : Color.rgb(46, 68, 78));
         grid.setStyle(Paint.Style.STROKE);
         grid.setStrokeWidth(dp(1));
         grid.setPathEffect(new DashPathEffect(new float[]{dp(4), dp(4)}, 0));
-        line.setColor(ACCENT);
+        line.setColor(accentColor);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeWidth(dp(2.5f));
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
         area.setStyle(Paint.Style.FILL);
-        point.setColor(ACCENT);
-        centerDot.setColor(Color.rgb(18, 35, 43));
-        label.setColor(Color.rgb(167, 189, 197));
+        point.setColor(accentColor);
+        centerDot.setColor(light ? Color.WHITE : Color.rgb(18, 35, 43));
+        label.setColor(light ? Color.rgb(74, 98, 108) : Color.rgb(167, 189, 197));
         label.setTextSize(dp(11));
         label.setFontFeatureSettings("tnum");
         setMinimumHeight((int) dp(170));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+    }
+
+    /** Returns the session dot index closest horizontally to touchX, or -1 if empty. */
+    static int findNearestPointIndex(int count, float left, float plotW, float touchX) {
+        if (count <= 0) return -1;
+        if (count == 1 || plotW <= 0f) return 0;
+        int idx = Math.round((touchX - left) * (count - 1) / plotW);
+        return Math.max(0, Math.min(count - 1, idx));
     }
 
     void setData(List<CalibrationStore.Session> sessions, float designMah) {
@@ -65,20 +95,27 @@ final class HealthChartView extends View {
         lastSessions = sessions;
         lastDesign = designMah;
         lastDays = days;
+        selectedIndex = -1;
         health.clear();
+        fccValues.clear();
+        endTimes.clear();
         long cutoff = days <= 0 ? Long.MIN_VALUE : System.currentTimeMillis() - days * 86_400_000L;
         if (designMah > 0 && sessions != null) {
             for (int i = sessions.size() - 1; i >= 0 && health.size() < MAX_POINTS; i--) {
                 CalibrationStore.Session s = sessions.get(i);
                 if (s.used && s.fccMah > 0 && s.endTime >= cutoff) {
                     health.add(100.0 * s.fccMah / designMah);
+                    fccValues.add(s.fccMah);
+                    endTimes.add(s.endTime);
                 }
             }
             // Reverse in-place so chart plots oldest -> newest left-to-right.
-            for (int l = 0, r = health.size() - 1; l < r; l++, r--) {
-                Double tmp = health.get(l);
-                health.set(l, health.get(r));
-                health.set(r, tmp);
+            reverseDoubles(health);
+            reverseDoubles(fccValues);
+            for (int l = 0, r = endTimes.size() - 1; l < r; l++, r--) {
+                Long tmp = endTimes.get(l);
+                endTimes.set(l, endTimes.get(r));
+                endTimes.set(r, tmp);
             }
         }
         if (health.isEmpty()) {
@@ -86,20 +123,56 @@ final class HealthChartView extends View {
         } else {
             double firstPct = health.get(0);
             double latestPct = health.get(health.size() - 1);
-            setContentDescription(String.format(java.util.Locale.getDefault(),
+            setContentDescription(String.format(Locale.getDefault(),
                     "Capacity trend chart, %d eligible sessions from %.1f percent to %.1f percent.",
                     health.size(), firstPct, latestPct));
         }
         invalidate();
     }
 
+    private static void reverseDoubles(List<Double> list) {
+        for (int l = 0, r = list.size() - 1; l < r; l++, r--) {
+            Double tmp = list.get(l);
+            list.set(l, list.get(r));
+            list.set(r, tmp);
+        }
+    }
+
     void releaseMemory() {
         lastSessions = null;
         health.clear();
+        fccValues.clear();
+        endTimes.clear();
+        selectedIndex = -1;
         linePath.reset();
         fillPath.reset();
         area.setShader(null);
         cachedPlotBottom = -1f;
+    }
+
+    @Override public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (health.isEmpty() || plotWidth <= 0f) return super.onTouchEvent(event);
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
+            ViewParent parent = getParent();
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(true);
+            int idx = findNearestPointIndex(health.size(), plotLeft, plotWidth, event.getX());
+            if (idx != selectedIndex) {
+                selectedIndex = idx;
+                invalidate();
+            }
+            return true;
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            ViewParent parent = getParent();
+            if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+            if (action == MotionEvent.ACTION_UP) performClick();
+            return true;
+        }
+        return super.onTouchEvent(event);
     }
 
     @Override
@@ -110,10 +183,12 @@ final class HealthChartView extends View {
         float left = dp(34), right = dp(12), top = dp(14), bottom = dp(26);
         float plotW = Math.max(1, w - left - right);
         float plotH = Math.max(1, h - top - bottom);
+        plotLeft = left;
+        plotWidth = plotW;
 
         if (health.isEmpty()) {
             label.setTextAlign(Paint.Align.CENTER);
-            c.drawText("Complete a monitored charge to begin", w / 2f, h / 2f, label);
+            c.drawText(getContext().getString(R.string.chart_complete_session), w / 2f, h / 2f, label);
             label.setTextAlign(Paint.Align.LEFT);
             return;
         }
@@ -132,7 +207,8 @@ final class HealthChartView extends View {
         if (cachedPlotBottom != bottomEdge) {
             cachedPlotBottom = bottomEdge;
             area.setShader(new LinearGradient(0, top, 0, bottomEdge,
-                    Color.argb(58, 109, 235, 209), Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                    Color.argb(58, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)),
+                    Color.TRANSPARENT, Shader.TileMode.CLAMP));
         }
 
         for (int i = 0; i < GUIDES.length; i++) {
@@ -146,7 +222,7 @@ final class HealthChartView extends View {
 
         linePath.reset();
         fillPath.reset();
-        float firstX = 0, lastX = 0, lastY = 0;
+        float firstX = 0, lastX = 0;
         for (int i = 0; i < health.size(); i++) {
             float x = health.size() == 1 ? left + plotW / 2f : left + plotW * i / (health.size() - 1f);
             float y = yFor(health.get(i), min, max, top, plotH);
@@ -159,7 +235,6 @@ final class HealthChartView extends View {
                 fillPath.lineTo(x, y);
             }
             lastX = x;
-            lastY = y;
         }
         if (health.size() >= 2) {
             fillPath.lineTo(lastX, bottomEdge);
@@ -170,24 +245,54 @@ final class HealthChartView extends View {
         }
         float radius = dp(4f);
         float innerRadius = dp(2f);
+        int highlightIdx = selectedIndex >= 0 && selectedIndex < health.size() ? selectedIndex : health.size() - 1;
         for (int i = 0; i < health.size(); i++) {
             float x = health.size() == 1 ? left + plotW / 2f : left + plotW * i / (health.size() - 1f);
             float y = yFor(health.get(i), min, max, top, plotH);
-            if (i == health.size() - 1) {
-                point.setColor(Color.argb(64, 109, 235, 209));
+            if (i == highlightIdx) {
+                point.setColor(Color.argb(64, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
                 c.drawCircle(x, y, dp(7.5f), point);
-                point.setColor(ACCENT);
+                point.setColor(accentColor);
                 c.drawCircle(x, y, radius, point);
+                if (selectedIndex >= 0) {
+                    point.setColor(centerDot.getColor());
+                    c.drawCircle(x, y, innerRadius, point);
+                }
             } else {
-                point.setColor(ACCENT);
+                point.setColor(accentColor);
                 c.drawCircle(x, y, radius, point);
                 c.drawCircle(x, y, innerRadius, centerDot);
             }
         }
+        if (selectedIndex >= 0 && selectedIndex < health.size()) {
+            float sx = health.size() == 1 ? left + plotW / 2f : left + plotW * selectedIndex / (health.size() - 1f);
+            tempDate.setTime(endTimes.get(selectedIndex));
+            String readout = String.format(Locale.getDefault(), "%s · %.1f%% · %.0f mAh",
+                    dayFormat.format(tempDate), health.get(selectedIndex), fccValues.get(selectedIndex));
+            float pillW = label.measureText(readout) + dp(16);
+            float pillH = dp(22);
+            float pillX = Math.max(left, Math.min(w - right - pillW, sx - pillW / 2f));
+            float pillY = dp(2);
+            readoutBox.set(pillX, pillY, pillX + pillW, pillY + pillH);
+            point.setStyle(Paint.Style.FILL);
+            point.setColor(pillFillColor);
+            c.drawRoundRect(readoutBox, pillH / 2f, pillH / 2f, point);
+            point.setStyle(Paint.Style.STROKE);
+            point.setStrokeWidth(dp(1));
+            point.setColor(pillStrokeColor);
+            c.drawRoundRect(readoutBox, pillH / 2f, pillH / 2f, point);
+            point.setStyle(Paint.Style.FILL);
+            label.setColor(pillTextColor);
+            label.setTextAlign(Paint.Align.CENTER);
+            float ty = readoutBox.centerY() - (label.descent() + label.ascent()) / 2f;
+            c.drawText(readout, readoutBox.centerX(), ty, label);
+            label.setColor(grid.getColor()); // restored cleanly below via fresh color
+        }
+        label.setColor(UiKit.isLightTheme(getContext()) ? Color.rgb(74, 98, 108) : Color.rgb(167, 189, 197));
         label.setTextAlign(Paint.Align.LEFT);
-        c.drawText("older", left, h - dp(5), label);
+        c.drawText(getContext().getString(R.string.chart_older), left, h - dp(5), label);
         label.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("newer", w - right, h - dp(5), label);
+        c.drawText(getContext().getString(R.string.chart_newer), w - right, h - dp(5), label);
         label.setTextAlign(Paint.Align.LEFT);
     }
 

@@ -21,6 +21,7 @@ final class BackupCodec {
         int heatTarget = 42;
         int lowTarget;
         boolean hotspotMarker;
+        int themeMode;
         float observedCycles;
         long observedSinceMs;
         float forecastScale = 1.0f;
@@ -49,6 +50,7 @@ final class BackupCodec {
         settings.put("heatTarget", data.heatTarget);
         settings.put("lowTarget", data.lowTarget);
         settings.put("hotspotMarker", data.hotspotMarker);
+        settings.put("themeMode", data.themeMode);
         root.put("settings", settings);
 
         JSONObject runtime = new JSONObject();
@@ -105,6 +107,8 @@ final class BackupCodec {
             out.heatTarget = settings.optInt("heatTarget", 42);
             out.lowTarget = settings.optInt("lowTarget", 0);
             out.hotspotMarker = settings.optBoolean("hotspotMarker", false);
+            int tm = settings.optInt("themeMode", 0);
+            out.themeMode = (tm >= 0 && tm <= 2) ? tm : 0;
         }
 
         JSONObject runtime = root.optJSONObject("runtime");

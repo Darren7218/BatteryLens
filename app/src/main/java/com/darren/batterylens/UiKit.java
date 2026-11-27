@@ -1,7 +1,9 @@
 package com.darren.batterylens;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ClipDrawable;
@@ -26,6 +28,11 @@ import java.util.Locale;
 
 /** Shared dark telemetry theme tokens, view builders, and formatting helpers across tabs. */
 final class UiKit {
+    static final int THEME_DARK = 0;
+    static final int THEME_LIGHT = 1;
+    static final int THEME_SYSTEM = 2;
+    static final String KEY_THEME_MODE = "theme_mode";
+
     interface OnSegmentSelect {
         void onSelect(int index);
     }
@@ -34,28 +41,96 @@ final class UiKit {
     static final Typeface SANS_BOLD = Typeface.create("sans-serif", Typeface.BOLD);
 
     final Context ctx;
+    final boolean lightMode;
     final DecimalFormat one = new DecimalFormat("0.0");
     final DecimalFormat zero = new DecimalFormat("0");
     private final SimpleDateFormat shortDate = new SimpleDateFormat("MMM d, HH:mm", Locale.getDefault());
     private final Date tempDate = new Date();
     private final float density;
 
-    final int bg = Color.rgb(9, 20, 26);
-    final int surface = Color.rgb(13, 27, 34);
-    final int card = Color.rgb(18, 35, 43);
-    final int cardElevated = Color.rgb(22, 44, 54);
-    final int stroke = Color.rgb(38, 61, 70);
-    final int heroStroke = Color.rgb(52, 92, 102);
-    final int primary = Color.rgb(244, 247, 252);
-    final int secondary = Color.rgb(167, 189, 197);
-    final int accent = Color.rgb(109, 235, 209);
-    final int accentBlue = Color.rgb(103, 192, 255);
-    final int warning = Color.rgb(255, 196, 92);
-    final int danger = Color.rgb(255, 137, 112);
+    final int bg;
+    final int surface;
+    final int card;
+    final int cardElevated;
+    final int stroke;
+    final int heroStroke;
+    final int primary;
+    final int secondary;
+    final int accent;
+    final int accentBlue;
+    final int warning;
+    final int danger;
+    final int onAccent;
+    final int accentFill;
+    final int accentStroke;
+    final int accentRipple;
+    final int tileRipple;
+
+    static int themeMode(Context c) {
+        int m = CalibrationStore.prefs(c).getInt(KEY_THEME_MODE, THEME_DARK);
+        return m >= THEME_DARK && m <= THEME_SYSTEM ? m : THEME_DARK;
+    }
+
+    static void setThemeMode(Context c, int mode) {
+        int safe = mode >= THEME_DARK && mode <= THEME_SYSTEM ? mode : THEME_DARK;
+        CalibrationStore.prefs(c).edit().putInt(KEY_THEME_MODE, safe).apply();
+    }
+
+    static boolean isLightTheme(Context c) {
+        int mode = themeMode(c);
+        if (mode == THEME_LIGHT) return true;
+        if (mode == THEME_DARK) return false;
+        int nightMask = c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return nightMask == Configuration.UI_MODE_NIGHT_NO;
+    }
 
     UiKit(Context ctx) {
         this.ctx = ctx;
+        this.lightMode = isLightTheme(ctx);
         this.density = ctx.getResources().getDisplayMetrics().density;
+        if (lightMode) {
+            bg = Color.rgb(243, 247, 249);
+            surface = Color.rgb(231, 239, 243);
+            card = Color.rgb(255, 255, 255);
+            cardElevated = Color.rgb(255, 255, 255);
+            stroke = Color.rgb(207, 221, 227);
+            heroStroke = Color.rgb(158, 197, 206);
+            primary = Color.rgb(15, 32, 39);
+            secondary = Color.rgb(74, 98, 108);
+            accent = Color.rgb(11, 138, 114);
+            accentBlue = Color.rgb(13, 110, 194);
+            warning = Color.rgb(184, 107, 0);
+            danger = Color.rgb(201, 59, 43);
+            onAccent = Color.WHITE;
+            accentFill = Color.argb(34, 11, 138, 114);
+            accentStroke = Color.argb(130, 11, 138, 114);
+            accentRipple = Color.argb(48, 11, 138, 114);
+            tileRipple = Color.argb(40, 11, 138, 114);
+        } else {
+            bg = Color.rgb(9, 20, 26);
+            surface = Color.rgb(13, 27, 34);
+            card = Color.rgb(18, 35, 43);
+            cardElevated = Color.rgb(22, 44, 54);
+            stroke = Color.rgb(38, 61, 70);
+            heroStroke = Color.rgb(52, 92, 102);
+            primary = Color.rgb(244, 247, 252);
+            secondary = Color.rgb(167, 189, 197);
+            accent = Color.rgb(109, 235, 209);
+            accentBlue = Color.rgb(103, 192, 255);
+            warning = Color.rgb(255, 196, 92);
+            danger = Color.rgb(255, 137, 112);
+            onAccent = bg;
+            accentFill = Color.argb(38, 109, 235, 209);
+            accentStroke = Color.argb(120, 109, 235, 209);
+            accentRipple = Color.argb(48, 109, 235, 209);
+            tileRipple = Color.argb(44, 109, 235, 209);
+        }
+    }
+
+    AlertDialog.Builder dialogBuilder() {
+        return new AlertDialog.Builder(ctx, lightMode
+                ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.R.style.Theme_Material_Dialog_Alert);
     }
 
     String str(int resId) {
@@ -138,17 +213,14 @@ final class UiKit {
     }
 
     void updateSegmentedBar(LinearLayout bar, int selectedIndex) {
-        int activeFill = Color.argb(38, 109, 235, 209);
-        int activeStroke = Color.argb(120, 109, 235, 209);
-        int rippleColor = Color.argb(48, 109, 235, 209);
         for (int i = 0; i < bar.getChildCount(); i++) {
             TextView pill = (TextView) bar.getChildAt(i);
             boolean active = i == selectedIndex;
             pill.setSelected(active);
             pill.setTextColor(active ? accent : secondary);
             pill.setTypeface(active ? SANS_BOLD : SANS_REGULAR);
-            pill.setBackground(rippleDrawable(active ? activeFill : Color.TRANSPARENT,
-                    active ? activeStroke : Color.TRANSPARENT, 10, rippleColor));
+            pill.setBackground(rippleDrawable(active ? accentFill : Color.TRANSPARENT,
+                    active ? accentStroke : Color.TRANSPARENT, 10, accentRipple));
         }
     }
 
@@ -169,7 +241,7 @@ final class UiKit {
         int[][] states = {{android.R.attr.state_checked}, {}};
         s.setThumbTintList(new ColorStateList(states, new int[]{accent, secondary}));
         s.setTrackTintList(new ColorStateList(states, new int[]{
-                Color.argb(110, 109, 235, 209),
+                Color.argb(lightMode ? 95 : 110, Color.red(accent), Color.green(accent), Color.blue(accent)),
                 stroke
         }));
     }
@@ -249,13 +321,13 @@ final class UiKit {
     Button filledButton(int resId) {
         Button b = new Button(ctx);
         b.setText(resId);
-        b.setTextColor(bg);
+        b.setTextColor(onAccent);
         b.setTextSize(14);
         b.setAllCaps(false);
         b.setLetterSpacing(0.01f);
         b.setStateListAnimator(null);
         b.setTypeface(SANS_BOLD);
-        b.setBackground(rippleDrawable(accent, accent, 14, Color.argb(60, 9, 20, 26)));
+        b.setBackground(rippleDrawable(accent, accent, 14, Color.argb(60, Color.red(onAccent), Color.green(onAccent), Color.blue(onAccent))));
         b.setPadding(dp(14), dp(10), dp(14), dp(10));
         b.setMinHeight(dp(48));
         return b;
@@ -270,7 +342,7 @@ final class UiKit {
         b.setLetterSpacing(0.01f);
         b.setStateListAnimator(null);
         b.setTypeface(SANS_BOLD);
-        b.setBackground(rippleDrawable(surface, stroke, 14, Color.argb(44, 109, 235, 209)));
+        b.setBackground(rippleDrawable(surface, stroke, 14, tileRipple));
         b.setPadding(dp(14), dp(10), dp(14), dp(10));
         b.setMinHeight(dp(48));
         return b;

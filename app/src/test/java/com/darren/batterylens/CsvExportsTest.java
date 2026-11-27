@@ -17,8 +17,10 @@ public class CsvExportsTest {
         session.source = "auto";
         session.reason = "Counter \"paused\", review";
         session.fccMah = Double.NaN;
+        session.peakPowerW = 18.7;
         String csv = CsvExports.sessions(Collections.singletonList(session));
         assertTrue(csv.contains("\"Counter \"\"paused\"\", review\""));
-        assertTrue(csv.contains("start_voltage_mv,end_voltage_mv"));
+        assertTrue(csv.contains("start_voltage_mv,end_voltage_mv,peak_power_w"));
+        assertTrue(csv.contains(",18.7\n"));
     }
 }

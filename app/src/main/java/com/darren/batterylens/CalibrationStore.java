@@ -96,6 +96,7 @@ final class CalibrationStore {
         long chargeDurationMs;
         boolean hotspotMarked;
         int plugType, startVoltageMv, endVoltageMv;
+        double peakPowerW = Double.NaN;
         transient long dbId = -1L;
 
         double deltaSoc() { return endSoc - startSoc; }
@@ -131,6 +132,7 @@ final class CalibrationStore {
                 o.put("plug", plugType);
                 o.put("startMv", startVoltageMv);
                 o.put("endMv", endVoltageMv);
+                putFinite(o, "peakW", peakPowerW);
             } catch (Exception ignored) {}
             return o;
         }
@@ -166,6 +168,7 @@ final class CalibrationStore {
             s.plugType = o.optInt("plug", 0);
             s.startVoltageMv = o.optInt("startMv", 0);
             s.endVoltageMv = o.optInt("endMv", 0);
+            s.peakPowerW = o.optDouble("peakW", Double.NaN);
             return s;
         }
     }
@@ -532,6 +535,7 @@ final class CalibrationStore {
                 data.heatTarget = p.getInt("heat_target", 42);
                 data.lowTarget = p.getInt("low_target", 0);
                 data.hotspotMarker = p.getBoolean("hotspot_marker", false);
+                data.themeMode = p.getInt(UiKit.KEY_THEME_MODE, UiKit.THEME_DARK);
                 data.observedCycles = observedCyclesCache;
                 data.observedSinceMs = observedSinceCache;
                 data.forecastScale = ForecastCalibrator.scale(app);
@@ -568,7 +572,8 @@ final class CalibrationStore {
                             .putInt("charge_target", data.chargeTarget)
                             .putInt("heat_target", data.heatTarget)
                             .putInt("low_target", data.lowTarget)
-                            .putBoolean("hotspot_marker", data.hotspotMarker);
+                            .putBoolean("hotspot_marker", data.hotspotMarker)
+                            .putInt(UiKit.KEY_THEME_MODE, data.themeMode);
                     if (data.designCapacityMah > 0f) cold.putFloat(KEY_DESIGN, data.designCapacityMah);
                     else cold.remove(KEY_DESIGN);
                     if (data.observedSinceMs > 0L) cold.putLong("observed_since", data.observedSinceMs);
@@ -705,6 +710,13 @@ final class CalibrationStore {
     private static void checkpoint(Context c, JSONObject o, BatteryReadings r) {
         try {
             if (prefs(c).getBoolean("hotspot_marker", false)) o.put("hotspot", true);
+            double powerW = r.batterySidePowerW();
+            if (r.currentNowMa() > 0 && Double.isFinite(powerW) && powerW > 0 && powerW <= 300) {
+                double prevPeak = o.optDouble("peakW", 0.0);
+                if (!Double.isFinite(prevPeak) || powerW > prevPeak) {
+                    o.put("peakW", powerW);
+                }
+            }
             long elapsed = SystemClock.elapsedRealtime();
             boolean first = !o.has("lastElapsed");
             boolean progress = first || MeasurementRules.forwardProgress(
@@ -827,6 +839,7 @@ final class CalibrationStore {
         s.plugType = active.optInt("plug", 0);
         s.startVoltageMv = active.optInt("startMv", 0);
         s.endVoltageMv = active.optInt("endMv", 0);
+        s.peakPowerW = active.optDouble("peakW", Double.NaN);
         String rejection = s.deltaSoc() < 30 ? "Less than 30% gained"
                 : MeasurementRules.fitRejection(fit, s.reversals);
         if (rejection.isEmpty()) rejection = MeasurementRules.rejection(s.fccMah, s.deltaSoc(), duration,

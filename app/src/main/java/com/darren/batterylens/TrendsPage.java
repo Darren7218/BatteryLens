@@ -1,6 +1,5 @@
 package com.darren.batterylens;
 
-import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -68,7 +67,7 @@ final class TrendsPage {
 
         Button clear = ui.ghostButton(R.string.btn_clear_trends);
         root.addView(clear, ui.marginTop(10));
-        clear.setOnClickListener(v -> new AlertDialog.Builder(host)
+        clear.setOnClickListener(v -> ui.dialogBuilder()
                 .setTitle(R.string.dialog_clear_trends_title)
                 .setMessage(R.string.dialog_clear_trends_msg)
                 .setNegativeButton(R.string.btn_keep, null)

@@ -10,10 +10,16 @@ import android.os.BatteryManager;
 import android.view.View;
 
 final class BatteryGaugeView extends View {
-    private static final int TRACK_COLOR = Color.rgb(31, 52, 60);
-    private static final int TICK_COLOR = Color.rgb(66, 94, 104);
-    private static final int PILL_FILL = Color.rgb(16, 33, 41);
-    private static final int PILL_STROKE = Color.rgb(44, 70, 80);
+    private final int trackColor;
+    private final int tickColor;
+    private final int pillFill;
+    private final int pillStroke;
+    private final int pillIdleText;
+    private final int textPrimary;
+    private final int mint;
+    private final int blue;
+    private final int amber;
+    private final int coral;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -30,16 +36,28 @@ final class BatteryGaugeView extends View {
 
     BatteryGaugeView(Context c) {
         super(c);
+        boolean light = UiKit.isLightTheme(c);
+        trackColor = light ? Color.rgb(218, 230, 236) : Color.rgb(31, 52, 60);
+        tickColor = light ? Color.rgb(156, 180, 190) : Color.rgb(66, 94, 104);
+        pillFill = light ? Color.rgb(235, 242, 246) : Color.rgb(16, 33, 41);
+        pillStroke = light ? Color.rgb(184, 204, 212) : Color.rgb(44, 70, 80);
+        pillIdleText = light ? Color.rgb(74, 98, 108) : Color.rgb(171, 191, 198);
+        textPrimary = light ? Color.rgb(15, 32, 39) : Color.rgb(244, 247, 252);
+        mint = light ? Color.rgb(11, 138, 114) : Color.rgb(109, 235, 209);
+        blue = light ? Color.rgb(13, 110, 194) : Color.rgb(103, 192, 255);
+        amber = light ? Color.rgb(184, 107, 0) : Color.rgb(255, 196, 92);
+        coral = light ? Color.rgb(201, 59, 43) : Color.rgb(255, 137, 112);
+
         density = c.getResources().getDisplayMetrics().density;
         tickPaint.setStyle(Paint.Style.STROKE);
-        tickPaint.setColor(TICK_COLOR);
+        tickPaint.setColor(tickColor);
         tickPaint.setStrokeCap(Paint.Cap.ROUND);
         tickPaint.setStrokeWidth(Math.max(1.5f, 1.5f * density));
 
         valuePaint.setStyle(Paint.Style.FILL);
         valuePaint.setTextAlign(Paint.Align.CENTER);
         valuePaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        valuePaint.setColor(Color.rgb(244, 247, 252));
+        valuePaint.setColor(textPrimary);
         valuePaint.setFontFeatureSettings("tnum");
 
         badgePaint.setStyle(Paint.Style.FILL);
@@ -66,14 +84,14 @@ final class BatteryGaugeView extends View {
     }
 
     private int ringColor() {
-        if (!MeasurementRules.validSoc(level)) return Color.rgb(109, 235, 209);
+        if (!MeasurementRules.validSoc(level)) return mint;
         if (status == BatteryManager.BATTERY_STATUS_FULL || status == BatteryManager.BATTERY_STATUS_NOT_CHARGING) {
-            return Color.rgb(103, 192, 255);
+            return blue;
         }
-        if (plugged) return Color.rgb(109, 235, 209);
-        if (level <= 12) return Color.rgb(255, 137, 112);
-        if (level <= 22) return Color.rgb(255, 196, 92);
-        return Color.rgb(109, 235, 209);
+        if (plugged) return mint;
+        if (level <= 12) return coral;
+        if (level <= 22) return amber;
+        return mint;
     }
 
     private String badgeText() {
@@ -118,7 +136,7 @@ final class BatteryGaugeView extends View {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(strokeW);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(TRACK_COLOR);
+        paint.setColor(trackColor);
         canvas.drawArc(arc, 135, 270, false, paint);
         canvas.drawLines(tickPts, tickPaint);
 
@@ -138,7 +156,7 @@ final class BatteryGaugeView extends View {
                 float tx = cx + radius * (float) Math.cos(tipRad);
                 float ty = cy + radius * (float) Math.sin(tipRad);
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.rgb(244, 247, 252));
+                paint.setColor(textPrimary);
                 canvas.drawCircle(tx, ty, strokeW * 0.28f, paint);
             }
         }
@@ -153,14 +171,14 @@ final class BatteryGaugeView extends View {
         statusPill.set(cx - pillW / 2f, pillTop, cx + pillW / 2f, pillTop + pillH);
         float pillRadius = pillH / 2f;
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(PILL_FILL);
+        paint.setColor(pillFill);
         canvas.drawRoundRect(statusPill, pillRadius, pillRadius, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, density));
-        paint.setColor(plugged ? Color.argb(120, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)) : PILL_STROKE);
+        paint.setColor(plugged ? Color.argb(120, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)) : pillStroke);
         canvas.drawRoundRect(statusPill, pillRadius, pillRadius, paint);
 
-        badgePaint.setColor(plugged ? accentColor : Color.rgb(171, 191, 198));
+        badgePaint.setColor(plugged ? accentColor : pillIdleText);
         float textY = statusPill.centerY() - (badgePaint.descent() + badgePaint.ascent()) / 2f;
         canvas.drawText(badge, statusPill.centerX(), textY, badgePaint);
     }

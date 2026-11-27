@@ -17,7 +17,7 @@ final class CsvExports {
     }
 
     static String sessions(List<CalibrationStore.Session> sessions) {
-        StringBuilder csv = new StringBuilder("start_time_utc_ms,end_time_utc_ms,start_percent,end_percent,capacity_mah,eligible,observations,min_temp_c,max_temp_c,source,reason,endpoint_capacity_mah,fit_spread,fit_pairs,load_reversals,paused_ms,charge_duration_ms,plug_type,hotspot_marked,start_voltage_mv,end_voltage_mv\n");
+        StringBuilder csv = new StringBuilder("start_time_utc_ms,end_time_utc_ms,start_percent,end_percent,capacity_mah,eligible,observations,min_temp_c,max_temp_c,source,reason,endpoint_capacity_mah,fit_spread,fit_pairs,load_reversals,paused_ms,charge_duration_ms,plug_type,hotspot_marked,start_voltage_mv,end_voltage_mv,peak_power_w\n");
         for (CalibrationStore.Session s : sessions) {
             csv.append(s.startTime).append(',').append(s.endTime).append(',').append(s.startSoc).append(',').append(s.endSoc).append(',')
                     .append(Double.isFinite(s.fccMah) ? s.fccMah : "").append(',').append(s.used).append(',').append(s.samples).append(',')
@@ -28,7 +28,8 @@ final class CsvExports {
                     .append(s.fitPairs).append(',').append(s.reversals).append(',').append(s.pausedMs).append(',')
                     .append(s.durationMs()).append(',').append(s.plugType).append(',').append(s.hotspotMarked).append(',')
                     .append(s.startVoltageMv > 0 ? s.startVoltageMv : "").append(',')
-                    .append(s.endVoltageMv > 0 ? s.endVoltageMv : "").append('\n');
+                    .append(s.endVoltageMv > 0 ? s.endVoltageMv : "").append(',')
+                    .append(Double.isFinite(s.peakPowerW) ? s.peakPowerW : "").append('\n');
         }
         return csv.toString();
     }
