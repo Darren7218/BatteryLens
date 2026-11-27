@@ -64,4 +64,14 @@ public class ForecastCalibratorTest {
         assertFalse(rebooted.consumed);
         assertTrue(rebooted.invalidated);
     }
+
+    @Test
+    public void backgroundRefreshPolicyRespectsPlugStateGapAndSocDrop() {
+        long t0 = 600_000L;
+        assertFalse(ForecastCalibrator.shouldRefreshBackground(true, t0 + 3_600_000L, t0, 80.0, 80.0));
+        assertTrue(ForecastCalibrator.shouldRefreshBackground(false, t0, Long.MIN_VALUE, 80.0, Double.NaN));
+        assertFalse(ForecastCalibrator.shouldRefreshBackground(false, t0 + 5 * 60_000L, t0, 78.0, 80.0));
+        assertTrue(ForecastCalibrator.shouldRefreshBackground(false, t0 + 4 * 60_000L, t0, 74.0, 80.0));
+        assertTrue(ForecastCalibrator.shouldRefreshBackground(false, t0 + 16 * 60_000L, t0, 79.0, 80.0));
+    }
 }

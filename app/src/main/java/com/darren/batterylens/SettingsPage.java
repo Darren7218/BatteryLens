@@ -6,6 +6,7 @@ import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Build;
@@ -20,6 +21,10 @@ import android.widget.TextView;
 
 /** Settings tab: restart readiness, backup/restore, widget launcher, thresholds, capacity, diagnostics. */
 final class SettingsPage {
+    private static final int[] CHARGE_TARGETS = {70, 80, 85, 90, 100};
+    private static final int[] HEAT_TARGETS = {38, 40, 42, 45};
+    private static final int[] LOW_TARGETS = {0, 10, 15, 20, 25};
+
     private final UiKit ui;
     private final MainActivity host;
 
@@ -27,8 +32,15 @@ final class SettingsPage {
     private TextView rawValue;
     private Button notificationsButton;
     private Button batteryOptButton;
+    private Button limitButton;
+    private Switch hotspotSwitch;
+    private Switch alertSwitch;
+    private LinearLayout chargeTargetBar;
+    private LinearLayout heatTargetBar;
+    private LinearLayout lowTargetBar;
     private EditText designCapacityInput;
     private boolean built;
+    private boolean syncingPrefs;
 
     SettingsPage(UiKit ui, MainActivity host) {
         this.ui = ui;
@@ -109,7 +121,7 @@ final class SettingsPage {
         });
 
         LinearLayout limit = ui.section(root, R.string.section_limit, R.string.subtitle_limit);
-        Button limitButton = ui.ghostButton(R.string.limit_auto);
+        limitButton = ui.ghostButton(R.string.limit_auto);
         limitButton.setText(chargeLimitButtonText(CalibrationStore.chosenChargeLimit(host)));
         limit.addView(limitButton, ui.marginTop(12));
         limitButton.setOnClickListener(v -> {
@@ -142,7 +154,7 @@ final class SettingsPage {
         });
 
         LinearLayout activity = ui.section(root, R.string.section_activity_context, R.string.subtitle_activity_context);
-        Switch hotspotSwitch = new Switch(host);
+        hotspotSwitch = new Switch(host);
         hotspotSwitch.setText(R.string.switch_hotspot);
         hotspotSwitch.setTextSize(15);
         hotspotSwitch.setTextColor(ui.primary);
@@ -152,12 +164,13 @@ final class SettingsPage {
         hotspotSwitch.setChecked(CalibrationStore.prefs(host).getBoolean("hotspot_marker", false));
         activity.addView(hotspotSwitch, ui.marginTop(10));
         hotspotSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (syncingPrefs) return;
             CalibrationStore.prefs(host).edit().putBoolean("hotspot_marker", checked).apply();
             host.refreshBattery();
         });
 
         LinearLayout alerts = ui.section(root, R.string.section_charge_care, R.string.subtitle_charge_care);
-        Switch alertSwitch = new Switch(host);
+        alertSwitch = new Switch(host);
         alertSwitch.setText(R.string.switch_alerts);
         alertSwitch.setTextSize(15);
         alertSwitch.setTextColor(ui.primary);
@@ -167,21 +180,22 @@ final class SettingsPage {
         alertSwitch.setChecked(CalibrationStore.prefs(host).getBoolean("alerts", false));
         alerts.addView(alertSwitch, ui.marginTop(10));
         alertSwitch.setOnCheckedChangeListener((v, enabled) -> {
+            if (syncingPrefs) return;
             CalibrationStore.prefs(host).edit().putBoolean("alerts", enabled).apply();
             if (enabled) {
                 host.requestNotifications();
                 host.toastRes(R.string.toast_alerts_enabled);
             }
         });
-        addThresholdSegmented(alerts, R.string.label_charge_target, "charge_target", 80,
+        chargeTargetBar = addThresholdSegmented(alerts, R.string.label_charge_target, "charge_target", 80,
                 new int[]{R.string.pct_70, R.string.pct_80, R.string.pct_85, R.string.pct_90, R.string.pct_100},
-                new int[]{70, 80, 85, 90, 100}, 1);
-        addThresholdSegmented(alerts, R.string.label_temp_alert, "heat_target", 42,
+                CHARGE_TARGETS, 1);
+        heatTargetBar = addThresholdSegmented(alerts, R.string.label_temp_alert, "heat_target", 42,
                 new int[]{R.string.temp_38, R.string.temp_40, R.string.temp_42, R.string.temp_45},
-                new int[]{38, 40, 42, 45}, 2);
-        addThresholdSegmented(alerts, R.string.label_low_reminder, "low_target", 0,
+                HEAT_TARGETS, 2);
+        lowTargetBar = addThresholdSegmented(alerts, R.string.label_low_reminder, "low_target", 0,
                 new int[]{R.string.off_label, R.string.pct_10, R.string.pct_15, R.string.pct_20, R.string.pct_25},
-                new int[]{0, 10, 15, 20, 25}, 0);
+                LOW_TARGETS, 0);
         alerts.addView(ui.text(R.string.thresholds_note, 12, ui.secondary, Typeface.NORMAL), ui.marginTop(10));
 
         LinearLayout design = ui.section(root, R.string.section_design_capacity, R.string.subtitle_design_capacity);
@@ -227,8 +241,21 @@ final class SettingsPage {
         diagnostics.addView(copy, ui.marginTop(12));
         copy.setOnClickListener(v -> copyDiagnostics());
 
-        LinearLayout accuracy = ui.section(root, R.string.section_useful_estimates, R.string.useful_estimates_body);
-        accuracy.addView(ui.text(R.string.useful_estimates_body, 13, ui.secondary, Typeface.NORMAL), ui.marginTop(10));
+        Button resetCal = ui.ghostButton(R.string.btn_reset_forecast_cal);
+        diagnostics.addView(resetCal, ui.marginTop(10));
+        resetCal.setOnClickListener(v -> new AlertDialog.Builder(host)
+                .setTitle(R.string.dialog_reset_cal_title)
+                .setMessage(R.string.dialog_reset_cal_msg)
+                .setNegativeButton(R.string.cancel_label, null)
+                .setPositiveButton(R.string.btn_reset, (d, i) -> {
+                    ForecastCalibrator.resetCalibration(host);
+                    host.resetOverviewInsights();
+                    host.refreshBattery();
+                    BatteryWidgetUpdater.updateAllIfPinnedAsync(host);
+                    host.toastRes(R.string.toast_forecast_cal_reset);
+                }).show());
+
+        ui.section(root, R.string.section_useful_estimates, R.string.useful_estimates_body);
         TextView footer = ui.text(R.string.settings_footer, 12, ui.secondary, Typeface.NORMAL);
         footer.setGravity(Gravity.CENTER);
         root.addView(footer, ui.marginTop(20));
@@ -238,6 +265,32 @@ final class SettingsPage {
         if (designCapacityInput == null) return;
         float stored = CalibrationStore.designCapacity(host);
         designCapacityInput.setText(stored > 0 ? String.valueOf(Math.round(stored)) : "");
+    }
+
+    void syncFromPrefs() {
+        syncDesignCapacityInput();
+        if (!built) return;
+        SharedPreferences p = CalibrationStore.prefs(host);
+        syncingPrefs = true;
+        try {
+            if (limitButton != null) {
+                limitButton.setText(chargeLimitButtonText(CalibrationStore.chosenChargeLimit(host)));
+            }
+            if (hotspotSwitch != null) hotspotSwitch.setChecked(p.getBoolean("hotspot_marker", false));
+            if (alertSwitch != null) alertSwitch.setChecked(p.getBoolean("alerts", false));
+            if (chargeTargetBar != null) {
+                ui.updateSegmentedBar(chargeTargetBar, selectedIndex(p.getInt("charge_target", 80), CHARGE_TARGETS, 1));
+            }
+            if (heatTargetBar != null) {
+                ui.updateSegmentedBar(heatTargetBar, selectedIndex(p.getInt("heat_target", 42), HEAT_TARGETS, 2));
+            }
+            if (lowTargetBar != null) {
+                ui.updateSegmentedBar(lowTargetBar, selectedIndex(p.getInt("low_target", 0), LOW_TARGETS, 0));
+            }
+        } finally {
+            syncingPrefs = false;
+        }
+        updateRestartStatus();
     }
 
     void updateRestartStatus() {
@@ -335,20 +388,24 @@ final class SettingsPage {
         host.toastRes(R.string.toast_limit_saved);
     }
 
-    private void addThresholdSegmented(
+    private LinearLayout addThresholdSegmented(
             LinearLayout parent, int titleRes, String key, int fallback,
             int[] labelResIds, int[] values, int fallbackIndex) {
         parent.addView(ui.text(titleRes, 12, ui.secondary, Typeface.BOLD), ui.marginTop(12));
         int current = CalibrationStore.prefs(host).getInt(key, fallback);
-        int selectedIdx = fallbackIndex;
+        int selectedIdx = selectedIndex(current, values, fallbackIndex);
+        LinearLayout bar = ui.segmentedBar(labelResIds, selectedIdx, index -> {
+            if (!syncingPrefs) CalibrationStore.prefs(host).edit().putInt(key, values[index]).apply();
+        });
+        parent.addView(bar, ui.marginTop(6));
+        return bar;
+    }
+
+    private static int selectedIndex(int value, int[] values, int fallbackIndex) {
         for (int i = 0; i < values.length; i++) {
-            if (values[i] == current) {
-                selectedIdx = i;
-                break;
-            }
+            if (values[i] == value) return i;
         }
-        parent.addView(ui.segmentedBar(labelResIds, selectedIdx, index ->
-                CalibrationStore.prefs(host).edit().putInt(key, values[index]).apply()), ui.marginTop(6));
+        return fallbackIndex;
     }
 
     private void saveDesignCapacity() {

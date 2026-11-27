@@ -216,7 +216,12 @@
     <string name="sessions_filter_empty">No sessions match this filter.</string>
     <string name="sessions_headline_fmt">%1$s%% → %2$s%%  ·  %3$s</string>
     <string name="sessions_eligible_fmt">Eligible · %1$s mAh</string>
+    <string name="sessions_eligible_health_fmt">Eligible · %1$s%% · %2$s mAh</string>
     <string name="sessions_history_fmt">History only · %1$s</string>
+    <string name="btn_delete_session">Delete session</string>
+    <string name="dialog_delete_session_title">Delete this session?</string>
+    <string name="dialog_delete_session_msg">Removes this saved charging session from your journal and updates your capacity estimate.</string>
+    <string name="btn_delete">Delete</string>
     <string name="sessions_a11y_fmt">%1$s, %2$d percentage points gained, %3$s. Show details</string>
     <string name="sessions_a11y_eligible">eligible</string>
     <string name="sessions_a11y_history">history only</string>
@@ -302,6 +307,11 @@
     <string name="btn_check_compat">Check compatibility</string>
     <string name="btn_checking">Checking…</string>
     <string name="btn_copy_diagnostics">Copy device diagnostics</string>
+    <string name="btn_reset_forecast_cal">Reset forecast calibration</string>
+    <string name="dialog_reset_cal_title">Reset forecast calibration?</string>
+    <string name="dialog_reset_cal_msg">Clears the learned runtime multiplier and error history so the on-device forecaster starts fresh.</string>
+    <string name="btn_reset">Reset</string>
+    <string name="toast_forecast_cal_reset">Forecast calibration reset</string>
     <string name="diagnostics_unavail">Battery data unavailable.</string>
     <string name="toast_clipboard_unavail">Clipboard unavailable</string>
     <string name="toast_diagnostics_copied">Diagnostics copied</string>

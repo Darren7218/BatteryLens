@@ -140,9 +140,18 @@ final class SessionsPage {
                     17, ui.primary, Typeface.BOLD);
             headline.setFontFeatureSettings("tnum");
             item.addView(headline, ui.marginTop(6));
-            String subText = s.used
-                    ? ui.str(R.string.sessions_eligible_fmt, ui.zero.format(s.fccMah))
-                    : ui.str(R.string.sessions_history_fmt, s.reason.split(" • ")[0]);
+            String subText;
+            if (s.used) {
+                if (design > 0f && Double.isFinite(s.fccMah)) {
+                    double healthPct = 100.0 * s.fccMah / design;
+                    subText = ui.str(R.string.sessions_eligible_health_fmt,
+                            ui.one.format(healthPct), ui.zero.format(s.fccMah));
+                } else {
+                    subText = ui.str(R.string.sessions_eligible_fmt, ui.zero.format(s.fccMah));
+                }
+            } else {
+                subText = ui.str(R.string.sessions_history_fmt, s.reason.split(" • ")[0]);
+            }
             item.addView(ui.textRaw(subText, 13, badgeColor, s.used ? Typeface.BOLD : Typeface.NORMAL), ui.marginTop(5));
             item.setFocusable(true);
             item.setClickable(true);
@@ -176,7 +185,27 @@ final class SessionsPage {
                 + "\nObservations: " + s.samples + " · " + s.source
                 + "\n\n" + (s.used ? "Eligible for median filtering. " : "Excluded from health estimate. ") + s.reason;
         new AlertDialog.Builder(host).setTitle(R.string.dialog_session_title)
-                .setMessage(detail).setPositiveButton(R.string.done_label, null).show();
+                .setMessage(detail)
+                .setNegativeButton(R.string.btn_delete_session, (dialog, which) -> confirmDeleteSession(s))
+                .setPositiveButton(R.string.done_label, null).show();
+    }
+
+    private void confirmDeleteSession(CalibrationStore.Session s) {
+        new AlertDialog.Builder(host)
+                .setTitle(R.string.dialog_delete_session_title)
+                .setMessage(R.string.dialog_delete_session_msg)
+                .setNegativeButton(R.string.btn_keep, null)
+                .setPositiveButton(R.string.btn_delete, (d, w) -> CalibrationStore.deleteSessionAsync(host, s, (deleted, note) -> {
+                    if (host.isGone()) return;
+                    host.toast(note);
+                    if (deleted) {
+                        host.onHistoryCleared();
+                        historySnapshot = null;
+                        host.resetOverviewInsights();
+                        host.refreshBattery();
+                        BatteryWidgetUpdater.updateAllIfPinnedAsync(host);
+                    }
+                })).show();
     }
 
     void releaseMemory() {

@@ -200,17 +200,51 @@ final class TrendRepository extends SQLiteOpenHelper {
     List<CalibrationStore.Session> loadSessions() {
         SQLiteDatabase db = sessionDatabase();
         List<CalibrationStore.Session> out = new ArrayList<>();
-        try (Cursor cursor = db.rawQuery("SELECT json FROM sessions ORDER BY id ASC", null)) {
+        try (Cursor cursor = db.rawQuery("SELECT id, json FROM sessions ORDER BY id ASC", null)) {
             while (cursor.moveToNext()) {
-                String raw = cursor.getString(0);
+                long rowId = cursor.getLong(0);
+                String raw = cursor.getString(1);
                 if (raw == null || raw.isEmpty()) continue;
                 try {
                     CalibrationStore.Session s = CalibrationStore.Session.fromJson(new JSONObject(raw));
-                    if (s != null) out.add(s);
+                    if (s != null) {
+                        s.dbId = rowId;
+                        out.add(s);
+                    }
                 } catch (Exception ignored) { }
             }
         }
         return out;
+    }
+
+    boolean deleteSession(long dbId, long startTime, long endTime) {
+        SQLiteDatabase db = sessionDatabase();
+        if (dbId > 0L) {
+            int deleted = db.delete(SESSIONS_TABLE, "id = ?", new String[]{Long.toString(dbId)});
+            if (deleted > 0) return true;
+        }
+        if (endTime > 0L) {
+            long matchId = -1L;
+            try (Cursor cursor = db.rawQuery("SELECT id, json FROM sessions WHERE end_time = ?",
+                    new String[]{Long.toString(endTime)})) {
+                while (cursor.moveToNext()) {
+                    long candidateId = cursor.getLong(0);
+                    String raw = cursor.getString(1);
+                    if (raw == null || raw.isEmpty()) continue;
+                    try {
+                        JSONObject obj = new JSONObject(raw);
+                        if (startTime <= 0L || obj.optLong("st", 0L) == startTime) {
+                            matchId = candidateId;
+                            break;
+                        }
+                    } catch (Exception ignored) { }
+                }
+            }
+            if (matchId > 0L) {
+                return db.delete(SESSIONS_TABLE, "id = ?", new String[]{Long.toString(matchId)}) > 0;
+            }
+        }
+        return false;
     }
 
     void appendSession(CalibrationStore.Session s) {

@@ -590,7 +590,7 @@ public class MainActivity extends Activity {
                             onHistoryCleared();
                             overviewPage.resetInsightCache();
                             trendsPage.releaseMemory();
-                            settingsPage.syncDesignCapacityInput();
+                            settingsPage.syncFromPrefs();
                             BatteryWidgetUpdater.updateAllIfPinnedAsync(MainActivity.this);
                             refreshBattery();
                         }

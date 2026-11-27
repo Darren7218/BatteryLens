@@ -25,6 +25,8 @@ final class ForecastCalibrator {
 
     private static final float ALPHA = 0.22f;
     private static final long MAX_WIDGET_CACHE_AGE_MS = 45 * 60_000L;
+    static final long BG_REFRESH_INTERVAL_MS = 15 * 60_000L;
+    static final long BG_REFRESH_MIN_GAP_MS = 3 * 60_000L;
 
     static final class CalibrationStep {
         final float newScale;
@@ -213,6 +215,35 @@ final class ForecastCalibrator {
 
     static int checkCount(Context c) {
         return CalibrationStore.runtimePrefs(c.getApplicationContext()).getInt(KEY_COUNT, 0);
+    }
+
+    /** Returns true when a background monitor/watchdog wake should refresh the unplugged TTE forecast. */
+    static boolean shouldRefreshBackground(
+            boolean plugged, long nowElapsedMs, long lastRefreshElapsedMs, double liveSoc, double lastRefreshSoc) {
+        if (plugged) return false;
+        if (lastRefreshElapsedMs <= 0L || nowElapsedMs < lastRefreshElapsedMs) return true;
+        long elapsedGap = nowElapsedMs - lastRefreshElapsedMs;
+        if (elapsedGap >= BG_REFRESH_INTERVAL_MS) return true;
+        return elapsedGap >= BG_REFRESH_MIN_GAP_MS
+                && MeasurementRules.validSoc(liveSoc)
+                && MeasurementRules.validSoc(lastRefreshSoc)
+                && Math.abs(liveSoc - lastRefreshSoc) >= 5.0;
+    }
+
+    static synchronized void resetCalibration(Context c) {
+        if (c == null) return;
+        CalibrationStore.runtimePrefs(c.getApplicationContext()).edit()
+                .remove(KEY_SCALE)
+                .remove(KEY_MAE)
+                .remove(KEY_COUNT)
+                .remove(KEY_PEND_ELAPSED)
+                .remove(KEY_PEND_BOOT)
+                .remove(KEY_PEND_SOC)
+                .remove(KEY_PEND_TTE)
+                .remove(KEY_LATEST_TTE)
+                .remove(KEY_LATEST_TS)
+                .remove(KEY_LATEST_SOC)
+                .apply();
     }
 
     static synchronized void restoreCalibration(Context c, float scale, float mae, int count) {

@@ -313,6 +313,7 @@ public class BatteryMonitorService extends Service {
                     TrendStore.bootCount(app), r.soc, r.currentNowMa(), r.temperatureC(),
                     r.isPlugged(), interactive, screenKnown, hotspot);
             TrendStore.observeOnWorker(app, point);
+            TrendStore.maybeRefreshForecastOnWorker(app, r, false);
 
             String detail = formatDetail(app, r);
             boolean hasActive = CalibrationStore.hasActiveFast(app);

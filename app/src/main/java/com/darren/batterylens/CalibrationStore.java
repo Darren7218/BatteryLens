@@ -96,6 +96,7 @@ final class CalibrationStore {
         long chargeDurationMs;
         boolean hotspotMarked;
         int plugType, startVoltageMv, endVoltageMv;
+        transient long dbId = -1L;
 
         double deltaSoc() { return endSoc - startSoc; }
         long durationMs() { return chargeDurationMs > 0 ? chargeDurationMs : Math.max(0, endTime - startTime); }
@@ -491,6 +492,27 @@ final class CalibrationStore {
             clearHistoryOnWorker(app);
             String note = lastNote(app);
             if (callback != null) AppWorker.postMain(() -> callback.onDone(true, note));
+        });
+    }
+
+    static void deleteSessionAsync(Context c, Session target, ActionCallback callback) {
+        if (c == null || target == null) return;
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            boolean deleted;
+            synchronized (CalibrationStore.class) {
+                ensureRuntimeLoaded(app);
+                deleted = TrendStore.repository(app).deleteSession(target.dbId, target.startTime, target.endTime);
+                if (deleted) {
+                    sessionsCache = null;
+                    sessionsRevision++;
+                    lastNoteCache = "Deleted 1 session from journal.";
+                    runtimePrefs(app).edit().putString(KEY_LAST_NOTE, lastNoteCache).apply();
+                    saveEstimateCache(app, estimateFromSessions(loadSessionsOnWorker(app), designCapacity(app)));
+                }
+            }
+            String note = deleted ? "Session deleted" : "Session no longer in storage";
+            if (callback != null) AppWorker.postMain(() -> callback.onDone(deleted, note));
         });
     }
 

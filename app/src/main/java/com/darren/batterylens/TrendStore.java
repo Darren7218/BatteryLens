@@ -21,6 +21,8 @@ final class TrendStore {
     private static volatile boolean fastLastInteractive;
     private static volatile boolean fastLastHotspot;
     private static volatile int cachedBootCount = Integer.MIN_VALUE;
+    private static long lastBgForecastElapsed = Long.MIN_VALUE; // AppWorker-only.
+    private static double lastBgForecastSoc = Double.NaN; // AppWorker-only.
 
     interface PointsCallback { void onPoints(List<TrendPoint> points, long revision); }
     interface InsightsCallback { void onInsights(InsightAnalysis analysis, long revision); }
@@ -143,6 +145,25 @@ final class TrendStore {
         });
     }
 
+    /** Throttled worker-thread refresh so unplugged widget ETAs and self-calibration stay up to date. */
+    static void maybeRefreshForecastOnWorker(Context c, BatteryReadings live, boolean force) {
+        if (c == null || live == null || live.isPlugged()) return;
+        Context app = c.getApplicationContext();
+        long nowElapsed = SystemClock.elapsedRealtime();
+        if (!force && !ForecastCalibrator.shouldRefreshBackground(
+                live.isPlugged(), nowElapsed, lastBgForecastElapsed, live.soc, lastBgForecastSoc)) {
+            return;
+        }
+        try {
+            List<TrendPoint> points = repository(app).points(System.currentTimeMillis(), 24 * 3_600_000L);
+            int chosen = CalibrationStore.chosenChargeLimit(app);
+            int limit = chosen > 0 ? chosen : CalibrationStore.learnedChargeLimit(app);
+            BatteryForecaster.forecast(app, points, live, CalibrationStore.observedCycles(app), limit);
+            lastBgForecastElapsed = nowElapsed;
+            lastBgForecastSoc = live.soc;
+        } catch (RuntimeException ignored) { }
+    }
+
     static void clear(Context c, ClearCallback callback) {
         Context app = c.getApplicationContext();
         AppWorker.execute(() -> {
@@ -151,6 +172,8 @@ final class TrendStore {
                 repository(app).clear();
                 last = null;
                 fastLastElapsed = Long.MIN_VALUE;
+                lastBgForecastElapsed = Long.MIN_VALUE;
+                lastBgForecastSoc = Double.NaN;
                 revision++;
                 success = true;
             } catch (RuntimeException ignored) {
@@ -165,6 +188,8 @@ final class TrendStore {
     static void onRestoredOnWorker() {
         last = null;
         fastLastElapsed = Long.MIN_VALUE;
+        lastBgForecastElapsed = Long.MIN_VALUE;
+        lastBgForecastSoc = Double.NaN;
         revision++;
     }
 }

@@ -92,6 +92,9 @@ public class MonitorWatchdogJobService extends JobService {
                             System.currentTimeMillis(), SystemClock.elapsedRealtime(),
                             TrendStore.bootCount(app), r.soc, r.currentNowMa(), r.temperatureC(),
                             r.isPlugged(), interactive, pm != null, hotspot));
+                    if (!r.isPlugged()) {
+                        TrendStore.maybeRefreshForecastOnWorker(app, r, false);
+                    }
                     BatteryWidgetUpdater.updateAllIfPinned(app, r);
                 }
             } finally {
