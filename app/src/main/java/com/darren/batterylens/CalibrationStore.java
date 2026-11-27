@@ -42,6 +42,10 @@ final class CalibrationStore {
         void onDone(boolean changed, String note);
     }
 
+    interface BackupCallback {
+        void onReady(boolean ok, String json, String note);
+    }
+
     private static volatile boolean runtimeLoaded;
     private static volatile boolean runtimeMigrated;
     private static volatile boolean activeFlag;
@@ -490,6 +494,98 @@ final class CalibrationStore {
         });
     }
 
+    static void exportBackupAsync(Context c, BackupCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            try {
+                ensureRuntimeLoaded(app);
+                SharedPreferences p = prefs(app);
+                BackupCodec.BackupData data = new BackupCodec.BackupData();
+                data.designCapacityMah = p.getFloat(KEY_DESIGN, 0f);
+                data.autoEnabled = p.getBoolean(KEY_AUTO, true);
+                data.measurementLimit = p.getInt("measurement_charge_limit", 0);
+                data.learnedLimit = p.getInt("learned_charge_limit", 0);
+                data.alertsEnabled = p.getBoolean("alerts", false);
+                data.chargeTarget = p.getInt("charge_target", 80);
+                data.heatTarget = p.getInt("heat_target", 42);
+                data.lowTarget = p.getInt("low_target", 0);
+                data.hotspotMarker = p.getBoolean("hotspot_marker", false);
+                data.observedCycles = observedCyclesCache;
+                data.observedSinceMs = observedSinceCache;
+                data.forecastScale = ForecastCalibrator.scale(app);
+                data.forecastMaeHours = ForecastCalibrator.maeHours(app);
+                data.forecastCheckCount = ForecastCalibrator.checkCount(app);
+                data.sessions = loadSessionsOnWorker(app);
+                data.trends = TrendStore.repository(app).allPoints();
+                String json = BackupCodec.encode(data);
+                String summary = "Backup ready (" + data.sessions.size() + " sessions, "
+                        + data.trends.size() + " readings)";
+                if (callback != null) AppWorker.postMain(() -> callback.onReady(true, json, summary));
+            } catch (Exception e) {
+                if (callback != null) AppWorker.postMain(() -> callback.onReady(false, null, "Could not prepare backup"));
+            }
+        });
+    }
+
+    static void restoreBackupAsync(Context c, String rawJson, ActionCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            boolean ok = false;
+            String note;
+            try {
+                BackupCodec.BackupData data = BackupCodec.decode(rawJson);
+                synchronized (CalibrationStore.class) {
+                    ensureRuntimeLoaded(app);
+                    activeObjCache = null;
+                    syncVolatileActive();
+                    SharedPreferences.Editor cold = prefs(app).edit()
+                            .putBoolean(KEY_AUTO, data.autoEnabled)
+                            .putInt("measurement_charge_limit", data.measurementLimit)
+                            .putInt("learned_charge_limit", data.learnedLimit)
+                            .putBoolean("alerts", data.alertsEnabled)
+                            .putInt("charge_target", data.chargeTarget)
+                            .putInt("heat_target", data.heatTarget)
+                            .putInt("low_target", data.lowTarget)
+                            .putBoolean("hotspot_marker", data.hotspotMarker);
+                    if (data.designCapacityMah > 0f) cold.putFloat(KEY_DESIGN, data.designCapacityMah);
+                    else cold.remove(KEY_DESIGN);
+                    if (data.observedSinceMs > 0L) cold.putLong("observed_since", data.observedSinceMs);
+                    else cold.remove("observed_since");
+                    cold.apply();
+
+                    TrendStore.repository(app).replaceAll(data.sessions, data.trends);
+                    TrendStore.onRestoredOnWorker();
+
+                    observedCyclesCache = data.observedCycles;
+                    observedSinceCache = data.observedSinceMs;
+                    cyclePrevPresent = false;
+                    cyclePrevSoc = -1f;
+                    lastNoteCache = "Backup restored (" + data.sessions.size() + " sessions, "
+                            + data.trends.size() + " readings).";
+                    runtimePrefs(app).edit()
+                            .remove(KEY_ACTIVE)
+                            .remove("cycle_previous_soc")
+                            .putFloat("observed_cycles", observedCyclesCache)
+                            .putString(KEY_LAST_NOTE, lastNoteCache)
+                            .apply();
+                    ForecastCalibrator.restoreCalibration(
+                            app, data.forecastScale, data.forecastMaeHours, data.forecastCheckCount);
+
+                    sessionsCache = null;
+                    sessionsRevision++;
+                    saveEstimateCache(app, estimateFromSessions(loadSessionsOnWorker(app), designCapacity(app)));
+                    ok = true;
+                    note = lastNoteCache;
+                }
+            } catch (Exception e) {
+                note = "Could not restore backup: " + (e.getMessage() != null ? e.getMessage() : "invalid file");
+            }
+            final boolean restored = ok;
+            final String resultNote = note;
+            if (callback != null) AppWorker.postMain(() -> callback.onDone(restored, resultNote));
+        });
+    }
+
     static void reconcileAutoAsync(Context c) {
         Context app = c.getApplicationContext();
         AppWorker.execute(() -> observeOnWorker(app, BatteryReadings.read(app)));
@@ -850,7 +946,7 @@ final class CalibrationStore {
         AppWorker.execute(() -> recordExitInfoApi30(app));
     }
 
-    @android.annotation.TargetApi(30)
+    @android.annotation.SuppressLint("NewApi")
     private static void recordExitInfoApi30(Context app) {
         try {
             ActivityManager am = (ActivityManager) app.getSystemService(Context.ACTIVITY_SERVICE);
@@ -873,7 +969,7 @@ final class CalibrationStore {
         return runtimePrefs(c).getString(KEY_LAST_EXIT, "");
     }
 
-    @android.annotation.TargetApi(30)
+    @android.annotation.SuppressLint("NewApi")
     private static String exitReasonLabel(int reason) {
         switch (reason) {
             case ApplicationExitInfo.REASON_LOW_MEMORY: return "Low memory kill";
@@ -925,6 +1021,27 @@ final class CalibrationStore {
         else confidence = "Early estimate";
 
         return new Estimate(finalMedian, n, confidence, relMad);
+    }
+
+    static MeasurementRules.MeasuredFade measuredAnnualFade(List<Session> sessions) {
+        if (sessions == null || sessions.size() < 4) return null;
+        long[] times = new long[sessions.size()];
+        double[] caps = new double[sessions.size()];
+        int count = 0;
+        for (int i = 0; i < sessions.size(); i++) {
+            Session s = sessions.get(i);
+            if (s != null && s.used && s.endTime > 0 && Double.isFinite(s.fccMah)) {
+                times[count] = s.endTime;
+                caps[count] = s.fccMah;
+                count++;
+            }
+        }
+        if (count < 4) return null;
+        long[] tTrim = new long[count];
+        double[] cTrim = new double[count];
+        System.arraycopy(times, 0, tTrim, 0, count);
+        System.arraycopy(caps, 0, cTrim, 0, count);
+        return MeasurementRules.measuredAnnualFade(tTrim, cTrim);
     }
 
     private static void setLastNote(Context c, String note) {

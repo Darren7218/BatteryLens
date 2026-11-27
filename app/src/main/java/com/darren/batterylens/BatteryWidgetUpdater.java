@@ -235,9 +235,10 @@ final class BatteryWidgetUpdater {
         double mad = est != null ? est.relativeMad : Double.NaN;
         String conf = est != null ? est.confidence : "";
         float design = CalibrationStore.designCapacity(app);
+        double forecastTte = ForecastCalibrator.recentForecastTteHours(app, soc, plugged != 0);
 
         return WidgetSnapshot.build(soc, status, plugged, currentMa, powerW, tempC,
-                running, autoEnabled, activeSession, activeStart, fcc, used, mad, design, conf);
+                running, autoEnabled, activeSession, activeStart, fcc, used, mad, design, conf, forecastTte);
     }
 
     private static RemoteViews buildRemoteViews(

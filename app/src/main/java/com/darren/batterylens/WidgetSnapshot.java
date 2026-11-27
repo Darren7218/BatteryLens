@@ -94,6 +94,18 @@ final class WidgetSnapshot {
             boolean activeSession, double activeStartSoc,
             Double fccMah, int usedCount, double relativeMad,
             float designMah, String confidence) {
+        return build(soc, status, plugged, currentNowMa, powerW, tempC,
+                monitoringRunning, autoEnabled, activeSession, activeStartSoc,
+                fccMah, usedCount, relativeMad, designMah, confidence, Double.NaN);
+    }
+
+    static WidgetSnapshot build(
+            double soc, int status, int plugged,
+            double currentNowMa, double powerW, double tempC,
+            boolean monitoringRunning, boolean autoEnabled,
+            boolean activeSession, double activeStartSoc,
+            Double fccMah, int usedCount, double relativeMad,
+            float designMah, String confidence, double forecastTteHours) {
         DecimalFormat one = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.US));
         DecimalFormat integer = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
 
@@ -184,12 +196,30 @@ final class WidgetSnapshot {
         String footerText;
         String squareFooter;
         String wideSecondary;
+        String etaText = (!isPlugged && !activeSession && validSoc
+                && Double.isFinite(forecastTteHours) && forecastTteHours >= 0.05 && forecastTteHours <= 72.0)
+                ? formatShortEta(forecastTteHours)
+                : null;
         if (activeSession && validSoc && MeasurementRules.validSoc(activeStartSoc)) {
             long start = Math.round(activeStartSoc);
             long delta = Math.max(0L, roundedSoc - start);
             footerText = "Recording · " + start + "% → " + roundedSoc + "% (+" + delta + "%)";
             squareFooter = "Recording · " + start + "%→" + roundedSoc + "%";
             wideSecondary = squareFooter;
+        } else if (etaText != null) {
+            if (healthPct != null) {
+                footerText = etaText + " · Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh";
+                squareFooter = etaText + " · " + Math.round(healthPct) + "%";
+                wideSecondary = etaText + " · Health " + Math.round(healthPct) + "%";
+            } else if (fccMah != null && Double.isFinite(fccMah)) {
+                footerText = etaText + " · Preliminary " + integer.format(Math.round(fccMah)) + " mAh";
+                squareFooter = etaText;
+                wideSecondary = etaText + " · " + integer.format(Math.round(fccMah)) + " mAh";
+            } else {
+                footerText = etaText + " · " + (monitoringRunning ? "Monitor live" : autoEnabled ? "Auto ready" : "Monitor paused");
+                squareFooter = etaText;
+                wideSecondary = etaText + " · Learning health";
+            }
         } else if (healthPct != null) {
             String conf = confidence != null && !confidence.isEmpty() ? confidence : "Checked";
             footerText = "Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh · " + conf;
@@ -219,6 +249,14 @@ final class WidgetSnapshot {
                 powerText, currentText, tempText, healthTileText, compactMeta,
                 widePrimary, wideSecondary, squareFooter, footerText, monitorBadgeText,
                 monitorDotText, monitorTone, a11y);
+    }
+
+    static String formatShortEta(double hours) {
+        long totalMin = Math.max(1L, Math.round(hours * 60.0));
+        if (totalMin < 60L) return "~" + totalMin + "m left";
+        long h = totalMin / 60L;
+        long m = totalMin % 60L;
+        return m == 0L ? "~" + h + "h left" : "~" + h + "h " + m + "m left";
     }
 
     private static String plugLabel(int plugged) {

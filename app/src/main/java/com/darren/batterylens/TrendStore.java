@@ -160,4 +160,11 @@ final class TrendStore {
             AppWorker.postMain(() -> callback.onCleared(cleared));
         });
     }
+
+    /** Resets in-memory worker filter after restoring readings from a backup file. */
+    static void onRestoredOnWorker() {
+        last = null;
+        fastLastElapsed = Long.MIN_VALUE;
+        revision++;
+    }
 }

@@ -139,4 +139,29 @@ public class WidgetSnapshotTest {
         assertEquals("4,300 mAh", critical.healthTileText);
         assertEquals("Preliminary: 4,300 mAh (1/3 checks)", critical.footerText);
     }
+
+    @Test
+    public void buildUnpluggedWithForecastIncludesShortEtaAcrossWidgets() {
+        WidgetSnapshot s = WidgetSnapshot.build(
+                72.0,
+                BatteryManager.BATTERY_STATUS_DISCHARGING,
+                0,
+                -350.0,
+                1.4,
+                29.0,
+                true,
+                true,
+                false,
+                -1,
+                4380.0,
+                4,
+                0.02,
+                4565f,
+                "Consistent",
+                6.33);
+
+        assertEquals("~6h 20m left · Health 95.9% · 4,380 mAh", s.footerText);
+        assertEquals("~6h 20m left · 96%", s.squareFooter);
+        assertEquals("~6h 20m left · Health 96%", s.wideSecondary);
+    }
 }

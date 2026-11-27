@@ -234,6 +234,44 @@ final class TrendRepository extends SQLiteOpenHelper {
                 .putBoolean(SESSIONS_MIGRATED, true).apply();
     }
 
+    List<TrendPoint> allPoints() {
+        return points(System.currentTimeMillis(), TrendStore.RETENTION_MS);
+    }
+
+    void replaceAll(List<CalibrationStore.Session> sessions, List<TrendPoint> points) {
+        SQLiteDatabase db = sessionDatabase();
+        long now = System.currentTimeMillis();
+        long earliest = now - TrendStore.RETENTION_MS;
+        db.beginTransactionNonExclusive();
+        try {
+            db.delete(SESSIONS_TABLE, null, null);
+            if (sessions != null && !sessions.isEmpty()) {
+                int sStart = Math.max(0, sessions.size() - MAX_SESSIONS);
+                for (int i = sStart; i < sessions.size(); i++) {
+                    CalibrationStore.Session s = sessions.get(i);
+                    if (s != null) insertSession(db, s);
+                }
+            }
+            db.delete(TABLE, null, null);
+            if (points != null && !points.isEmpty()) {
+                int pStart = Math.max(0, points.size() - MAX_POINTS);
+                for (int i = pStart; i < points.size(); i++) {
+                    TrendPoint p = points.get(i);
+                    if (p != null && p.time >= earliest && p.time <= now) {
+                        insertReading(db, p);
+                    }
+                }
+            }
+            insertsSincePrune = 0;
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        context.getSharedPreferences(CalibrationStore.PREFS, 0).edit()
+                .remove(OLD_KEY).remove(SESSIONS_KEY).remove(LEGACY_CALIBRATIONS)
+                .putBoolean(MIGRATED, true).putBoolean(SESSIONS_MIGRATED, true).apply();
+    }
+
     private static TrendPoint fromCursor(Cursor c) {
         return new TrendPoint(c.getLong(0), c.getLong(1), c.getInt(2),
                 c.isNull(3) ? Double.NaN : c.getDouble(3),

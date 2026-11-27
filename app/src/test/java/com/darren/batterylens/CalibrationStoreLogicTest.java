@@ -91,4 +91,34 @@ public class CalibrationStoreLogicTest {
         assertEquals(4500.0, estWindow.fccMah, 0.01);
         assertEquals("Consistent", estWindow.confidence);
     }
+
+    @Test
+    public void measuredAnnualFadeRequiresSpanAndComputesRegressionSlope() {
+        long dayMs = 86_400_000L;
+        long base = 1_700_000_000_000L;
+
+        // Too short span (< 14 days) returns null
+        List<CalibrationStore.Session> shortSpan = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            CalibrationStore.Session s = usedSession(4500.0 - i * 10);
+            s.endTime = base + i * 3 * dayMs;
+            shortSpan.add(s);
+        }
+        assertNull(CalibrationStore.measuredAnnualFade(shortSpan));
+
+        // 5 eligible sessions losing 1% per 73 days (~5%/yr) over 120 days
+        List<CalibrationStore.Session> valid = new ArrayList<>();
+        double startCap = 4500.0;
+        for (int i = 0; i < 5; i++) {
+            int d = i * 30;
+            CalibrationStore.Session s = usedSession(startCap * (1.0 - 0.05 * (d / 365.25)));
+            s.endTime = base + d * dayMs;
+            valid.add(s);
+        }
+        MeasurementRules.MeasuredFade measured = CalibrationStore.measuredAnnualFade(valid);
+        assertNotNull(measured);
+        assertEquals(5, measured.sessionCount);
+        assertEquals(120, measured.spanDays);
+        assertEquals(5.0, measured.annualFadePct, 0.25);
+    }
 }
