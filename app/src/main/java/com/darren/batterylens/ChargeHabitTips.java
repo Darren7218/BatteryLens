@@ -19,6 +19,7 @@ final class ChargeHabitTips {
                     min);
         }
 
+        boolean unprotectedLimit = configuredLimitPct == 0 || configuredLimitPct >= 95;
         if (sessions != null && sessions.size() >= 3) {
             int fullCount = 0;
             int warmFullCount = 0;
@@ -34,10 +35,10 @@ final class ChargeHabitTips {
                     }
                 }
             }
-            if (warmFullCount >= 2 && configuredLimitPct == 0) {
+            if (warmFullCount >= 2 && unprotectedLimit) {
                 return "Tip: recent charges reached ≥95% while warm (≥37°C). Enabling an 80–85% protection limit helps slow capacity fade.";
             }
-            if (fullCount >= 3 && configuredLimitPct == 0) {
+            if (fullCount >= 3 && unprotectedLimit) {
                 return "Tip: most recent charges went above 95%. Setting an 85% limit on plugged-in days lowers high-voltage stress.";
             }
         }
@@ -49,7 +50,7 @@ final class ChargeHabitTips {
         }
 
         if (forecast != null && forecast.fadeValid && Double.isFinite(forecast.annualFadePct)
-                && forecast.annualFadePct >= 8.0 && configuredLimitPct == 0) {
+                && forecast.annualFadePct >= 8.0 && unprotectedLimit) {
             return String.format(Locale.getDefault(),
                     "Tip: estimated aging pace is ~%.1f%%/yr under current heat and full-charge habits; an 80–85%% cap helps reduce wear.",
                     forecast.annualFadePct);

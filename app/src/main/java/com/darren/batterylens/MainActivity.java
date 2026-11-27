@@ -45,12 +45,17 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /** Activity shell coordinating lifecycle, system insets, lazy tab pages, and SAF exports/restores. */
 public class MainActivity extends Activity {
     static final String KEY_NOTIF_PROMPTED = "notif_prompted_v1";
+    static final String ACTION_OPEN_TRENDS = "com.darren.batterylens.OPEN_TRENDS";
+    static final String ACTION_OPEN_SESSIONS = "com.darren.batterylens.OPEN_SESSIONS";
+    static final String ACTION_OPEN_SETTINGS = "com.darren.batterylens.OPEN_SETTINGS";
     private static final int REQ_EXPORT_CSV = 77;
     private static final int REQ_EXPORT_BACKUP = 78;
     private static final int REQ_RESTORE_BACKUP = 79;
@@ -133,12 +138,34 @@ public class MainActivity extends Activity {
             trendsPage.trendMetric = savedInstanceState.getInt("metric", 0);
             trendsPage.trendHours = savedInstanceState.getInt("hours", 6);
             sessionsPage.healthWindowDays = savedInstanceState.getInt("healthWindow", 0);
+        } else {
+            int shortcutTab = tabFromIntent(getIntent());
+            if (shortcutTab >= 0) selectedPage = shortcutTab;
         }
         buildUi();
         configureSystemBars();
         CalibrationStore.reconcileAutoAsync(this);
         CalibrationStore.recordProcessExitInfo(this);
         refreshBattery();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        int tab = tabFromIntent(intent);
+        if (tab >= 0 && built.length > tab) {
+            showPage(tab);
+        }
+    }
+
+    private static int tabFromIntent(Intent intent) {
+        if (intent == null) return -1;
+        String action = intent.getAction();
+        if (ACTION_OPEN_TRENDS.equals(action)) return 1;
+        if (ACTION_OPEN_SESSIONS.equals(action)) return 2;
+        if (ACTION_OPEN_SETTINGS.equals(action)) return 3;
+        return -1;
     }
 
     private void configureSystemBars() {
@@ -488,6 +515,10 @@ public class MainActivity extends Activity {
         }
     }
 
+    private static String datedFileName(String prefix, String ext) {
+        return prefix + "-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "." + ext;
+    }
+
     void exportTrends() {
         TrendStore.requestPoints(this, TrendStore.RETENTION_MS, (points, revision) -> {
             if (isGone()) return;
@@ -499,7 +530,7 @@ public class MainActivity extends Activity {
             pendingBackupExport = false;
             awaitingDocumentPicker = true;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "BatteryLens-live-readings.csv"), REQ_EXPORT_CSV);
+                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE, datedFileName("BatteryLens-live-readings", "csv")), REQ_EXPORT_CSV);
         });
     }
 
@@ -514,7 +545,7 @@ public class MainActivity extends Activity {
             pendingBackupExport = false;
             awaitingDocumentPicker = true;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "BatteryLens-sessions.csv"), REQ_EXPORT_CSV);
+                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE, datedFileName("BatteryLens-sessions", "csv")), REQ_EXPORT_CSV);
         });
     }
 
@@ -529,7 +560,7 @@ public class MainActivity extends Activity {
             pendingBackupExport = true;
             awaitingDocumentPicker = true;
             startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, "BatteryLens-backup.json"), REQ_EXPORT_BACKUP);
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, datedFileName("BatteryLens-backup", "json")), REQ_EXPORT_BACKUP);
         });
     }
 

@@ -54,6 +54,7 @@ final class CalibrationStore {
     private static volatile double activePeakSocCache = -1;
     private static volatile boolean activePausedCache;
     private static volatile long activeStartTimeCache;
+    private static volatile double activePeakPowerWCache = Double.NaN;
     private static volatile float observedCyclesCache;
     private static volatile long observedSinceCache;
     private static volatile String lastNoteCache = "Automatic monitoring is enabled.";
@@ -308,6 +309,7 @@ final class CalibrationStore {
         activePeakSocCache = o == null ? -1 : o.optDouble("lastSoc", -1);
         activePausedCache = o != null && o.optLong("pauseStart", 0) > 0;
         activeStartTimeCache = o == null ? 0 : o.optLong("time", 0);
+        activePeakPowerWCache = o == null ? Double.NaN : o.optDouble("peakW", Double.NaN);
     }
 
     static boolean isAutoEnabled(Context c) {
@@ -407,6 +409,11 @@ final class CalibrationStore {
     static long activeStartTime(Context c) {
         ensureRuntimeLoaded(c);
         return activeStartTimeCache;
+    }
+
+    static double activePeakPowerW(Context c) {
+        ensureRuntimeLoaded(c);
+        return activePeakPowerWCache;
     }
 
     static int chosenChargeLimit(Context c) {

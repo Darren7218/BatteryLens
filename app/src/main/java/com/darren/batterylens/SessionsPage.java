@@ -16,6 +16,7 @@ final class SessionsPage {
     private final MainActivity host;
 
     HealthChartView chart;
+    private LinearLayout chargerCard, chargerList;
     private LinearLayout sessionList;
     private TextView historyValue, sessionSummary;
     private boolean built;
@@ -48,6 +49,12 @@ final class SessionsPage {
         trend.addView(hwBar, ui.marginTop(12));
         chart = new HealthChartView(host);
         trend.addView(chart, ui.marginTop(8, ui.dp(180)));
+
+        chargerCard = ui.section(root, R.string.section_charger_compare, R.string.subtitle_charger_compare);
+        chargerList = new LinearLayout(host);
+        chargerList.setOrientation(LinearLayout.VERTICAL);
+        chargerCard.addView(chargerList, ui.marginTop(4));
+        chargerCard.setVisibility(View.GONE);
 
         LinearLayout history = ui.section(root, R.string.section_charging_journal, R.string.subtitle_charging_journal);
         sessionSummary = ui.text(R.string.sessions_none_yet, 13, ui.accent, Typeface.BOLD);
@@ -89,7 +96,39 @@ final class SessionsPage {
     void render(List<CalibrationStore.Session> sessions, float design) {
         if (!built || sessions == null) return;
         updateHistory(sessions, design);
+        updateChargerComparison(sessions);
         chart.setData(sessions, design, healthWindowDays);
+    }
+
+    private void updateChargerComparison(List<CalibrationStore.Session> sessions) {
+        if (chargerCard == null || chargerList == null) return;
+        List<SessionStats.SourceSummary> rows = SessionStats.byPowerSource(sessions);
+        chargerList.removeAllViews();
+        if (rows.isEmpty()) {
+            chargerCard.setVisibility(View.GONE);
+            return;
+        }
+        chargerCard.setVisibility(View.VISIBLE);
+        for (int i = 0; i < rows.size(); i++) {
+            SessionStats.SourceSummary row = rows.get(i);
+            StringBuilder extra = new StringBuilder();
+            if (Double.isFinite(row.avgPeakPowerW)) {
+                extra.append(ui.str(R.string.charger_peak_part_fmt, ui.one.format(row.avgPeakPowerW)));
+            }
+            if (Double.isFinite(row.maxTempC)) {
+                extra.append(ui.str(R.string.charger_temp_part_fmt, ui.one.format(row.maxTempC)));
+            }
+            if (Double.isFinite(row.avgRatePctPerHour)) {
+                extra.append(ui.str(R.string.charger_rate_part_fmt, ui.one.format(row.avgRatePctPerHour)));
+            }
+            String line = ui.plurals(R.plurals.charger_row_plurals, row.count,
+                    host.plugName(row.plugType), row.count, extra.toString());
+            TextView tv = ui.textRaw(line, 13, ui.primary, Typeface.NORMAL);
+            tv.setFontFeatureSettings("tnum");
+            tv.setPadding(ui.dp(12), ui.dp(10), ui.dp(12), ui.dp(10));
+            tv.setBackground(ui.tileBackground());
+            chargerList.addView(tv, ui.marginTop(8));
+        }
     }
 
     private void updateHistory(List<CalibrationStore.Session> sessions, float design) {
@@ -220,6 +259,7 @@ final class SessionsPage {
 
     void releaseMemory() {
         if (chart != null) chart.releaseMemory();
+        if (chargerList != null) chargerList.removeAllViews();
         if (sessionList != null) sessionList.removeAllViews();
         historySnapshot = null;
     }

@@ -111,6 +111,7 @@
     <string name="auto_recording_source_auto">Recording automatically</string>
     <string name="auto_recording_source_manual">Manual session</string>
     <string name="auto_active_fmt">%1$s • %2$s%%%3$s%4$s</string>
+    <string name="auto_active_peak_fmt"> • peak %1$s W</string>
     <string name="auto_waiting">Waiting for a monitored charge</string>
     <string name="auto_off">Automatic calibration is off</string>
     <string name="auto_idle_fmt">%1$s\n%2$s</string>
@@ -182,7 +183,7 @@
     <string name="trends_title">The rhythm of your battery</string>
     <string name="trends_subtitle">Readings collected while this app is visible or monitoring runs.</string>
     <string name="section_live_history">Live history</string>
-    <string name="subtitle_live_history">Up to 7 days on this phone. Readings are spaced about five minutes apart; missing time stays as a gap.</string>
+    <string name="subtitle_live_history">Up to 7 days on this phone, readings every ~5m. Shaded bands mark charging; gaps mark unmonitored time.</string>
     <string name="metric_level">Level %</string>
     <string name="metric_current">Current mA</string>
     <string name="metric_temp">Temp °C</string>
@@ -200,10 +201,12 @@
     <string name="chart_older">older</string>
     <string name="chart_newer">newer</string>
     <string name="trends_temp_range_fmt">%1$s–%2$s°C</string>
+    <string name="trends_temp_range_avg_fmt">%1$s–%2$s°C (avg %3$s°C)</string>
     <string name="trends_drain_fmt">%1$s percentage points/hour</string>
+    <string name="trends_charging_part_fmt"> · %1$s charging</string>
     <plurals name="trends_summary_plurals">
-        <item quantity="one">%1$d reading · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
-        <item quantity="other">%1$d readings · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
+        <item quantity="one">%1$d reading · %2$s observed%6$s\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
+        <item quantity="other">%1$d readings · %2$s observed%6$s\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
     </plurals>
     <string name="section_reading_chart">Reading the chart</string>
     <string name="subtitle_reading_chart">Positive current means energy is entering the battery; negative means it is leaving, according to Android’s API. Some firmware reports different units or signs. This app does not guess a correction.</string>
@@ -222,6 +225,15 @@
     <string name="sessions_subtitle">A longer history gives context to each estimate.</string>
     <string name="section_capacity_trend">Capacity trend</string>
     <string name="subtitle_capacity_trend">Only new multi-point measurements are eligible. Earlier endpoint estimates stay in the journal for comparison.</string>
+    <string name="section_charger_compare">Charger comparison</string>
+    <string name="subtitle_charger_compare">Observed averages across saved sessions grouped by power source.</string>
+    <plurals name="charger_row_plurals">
+        <item quantity="one">%1$s · %2$d session%3$s</item>
+        <item quantity="other">%1$s · %2$d sessions%3$s</item>
+    </plurals>
+    <string name="charger_peak_part_fmt"> · avg peak %1$s W</string>
+    <string name="charger_temp_part_fmt"> · max %1$s°C</string>
+    <string name="charger_rate_part_fmt"> · +%1$s%%/h</string>
     <string name="section_charging_journal">Charging journal</string>
     <string name="subtitle_charging_journal">Up to 60 sessions. Tap a session for its measurements and validation result.</string>
     <string name="filter_all">All</string>
@@ -431,4 +443,12 @@
     <string name="alert_heat_msg_fmt">Battery temperature is %1$d°C. Your selected threshold is %2$d°C.</string>
     <string name="alert_low_title">Low battery</string>
     <string name="alert_low_msg_fmt">Battery is at %1$d%%. Consider charging soon.</string>
+
+    <!-- Launcher shortcuts -->
+    <string name="shortcut_trends_short">Trends</string>
+    <string name="shortcut_trends_long">Open live battery trends</string>
+    <string name="shortcut_sessions_short">Sessions</string>
+    <string name="shortcut_sessions_long">Open charging journal</string>
+    <string name="shortcut_settings_short">Settings</string>
+    <string name="shortcut_settings_long">Open BatteryLens settings</string>
 </resources>

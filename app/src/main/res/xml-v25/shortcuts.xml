@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="trends"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_trends_short"
+        android:shortcutLongLabel="@string/shortcut_trends_long">
+        <intent
+            android:action="com.darren.batterylens.OPEN_TRENDS"
+            android:targetPackage="com.darren.batterylens.preview33"
+            android:targetClass="com.darren.batterylens.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="sessions"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_sessions_short"
+        android:shortcutLongLabel="@string/shortcut_sessions_long">
+        <intent
+            android:action="com.darren.batterylens.OPEN_SESSIONS"
+            android:targetPackage="com.darren.batterylens.preview33"
+            android:targetClass="com.darren.batterylens.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_settings_short"
+        android:shortcutLongLabel="@string/shortcut_settings_long">
+        <intent
+            android:action="com.darren.batterylens.OPEN_SETTINGS"
+            android:targetPackage="com.darren.batterylens.preview33"
+            android:targetClass="com.darren.batterylens.MainActivity" />
+    </shortcut>
+</shortcuts>

@@ -116,14 +116,20 @@ final class TrendsPage {
         }
         TrendAnalysis stats = new TrendAnalysis(points);
         String tempRange = Double.isFinite(stats.minTemp)
-                ? ui.str(R.string.trends_temp_range_fmt, ui.one.format(stats.minTemp), ui.one.format(stats.maxTemp))
+                ? (Double.isFinite(stats.avgTemp)
+                        ? ui.str(R.string.trends_temp_range_avg_fmt,
+                                ui.one.format(stats.minTemp), ui.one.format(stats.maxTemp), ui.one.format(stats.avgTemp))
+                        : ui.str(R.string.trends_temp_range_fmt, ui.one.format(stats.minTemp), ui.one.format(stats.maxTemp)))
                 : ui.str(R.string.unavailable_label);
         String drainText = Double.isFinite(stats.drainPerHour)
                 ? ui.str(R.string.trends_drain_fmt, ui.one.format(stats.drainPerHour))
                 : ui.str(R.string.runtime_collecting_unplugged);
+        String chargingPart = stats.chargingMs >= 60_000L
+                ? ui.str(R.string.trends_charging_part_fmt, ui.formatDuration(stats.chargingMs))
+                : "";
         trendSummary.setText(ui.plurals(R.plurals.trends_summary_plurals, stats.count,
                 stats.count, ui.formatDuration(stats.observedMs), tempRange, drainText,
-                ui.formatShortDate(points.get(points.size() - 1).time)));
+                ui.formatShortDate(points.get(points.size() - 1).time), chargingPart));
     }
 
     void releaseMemory() {

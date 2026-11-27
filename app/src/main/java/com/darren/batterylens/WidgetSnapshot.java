@@ -106,6 +106,18 @@ final class WidgetSnapshot {
             boolean activeSession, double activeStartSoc,
             Double fccMah, int usedCount, double relativeMad,
             float designMah, String confidence, double forecastTteHours) {
+        return build(soc, status, plugged, currentNowMa, powerW, tempC,
+                monitoringRunning, autoEnabled, activeSession, activeStartSoc,
+                fccMah, usedCount, relativeMad, designMah, confidence, forecastTteHours, -1L);
+    }
+
+    static WidgetSnapshot build(
+            double soc, int status, int plugged,
+            double currentNowMa, double powerW, double tempC,
+            boolean monitoringRunning, boolean autoEnabled,
+            boolean activeSession, double activeStartSoc,
+            Double fccMah, int usedCount, double relativeMad,
+            float designMah, String confidence, double forecastTteHours, long chargeTimeMs) {
         DecimalFormat one = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.US));
         DecimalFormat integer = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
 
@@ -200,12 +212,30 @@ final class WidgetSnapshot {
                 && Double.isFinite(forecastTteHours) && forecastTteHours >= 0.05 && forecastTteHours <= 72.0)
                 ? formatShortEta(forecastTteHours)
                 : null;
+        String chargeEta = (isPlugged && status == BatteryManager.BATTERY_STATUS_CHARGING && validSoc)
+                ? formatShortChargeEta(chargeTimeMs)
+                : null;
         if (activeSession && validSoc && MeasurementRules.validSoc(activeStartSoc)) {
             long start = Math.round(activeStartSoc);
             long delta = Math.max(0L, roundedSoc - start);
-            footerText = "Recording · " + start + "% → " + roundedSoc + "% (+" + delta + "%)";
+            footerText = "Recording · " + start + "% → " + roundedSoc + "% (+" + delta + "%)"
+                    + (chargeEta != null ? " · " + chargeEta : "");
             squareFooter = "Recording · " + start + "%→" + roundedSoc + "%";
             wideSecondary = squareFooter;
+        } else if (chargeEta != null) {
+            if (healthPct != null) {
+                footerText = chargeEta + " · Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh";
+                squareFooter = chargeEta + " · " + Math.round(healthPct) + "%";
+                wideSecondary = chargeEta + " · Health " + Math.round(healthPct) + "%";
+            } else if (fccMah != null && Double.isFinite(fccMah)) {
+                footerText = chargeEta + " · Preliminary " + integer.format(Math.round(fccMah)) + " mAh";
+                squareFooter = chargeEta;
+                wideSecondary = chargeEta + " · " + integer.format(Math.round(fccMah)) + " mAh";
+            } else {
+                footerText = chargeEta + " · " + (monitoringRunning ? "Monitor live" : autoEnabled ? "Auto ready" : "Monitor paused");
+                squareFooter = chargeEta;
+                wideSecondary = chargeEta + " · Learning health";
+            }
         } else if (etaText != null) {
             if (healthPct != null) {
                 footerText = etaText + " · Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh";
@@ -259,13 +289,21 @@ final class WidgetSnapshot {
         return m == 0L ? "~" + h + "h left" : "~" + h + "h " + m + "m left";
     }
 
+    static String formatShortChargeEta(long chargeTimeMs) {
+        if (chargeTimeMs < 60_000L || chargeTimeMs > 24 * 3_600_000L) return null;
+        long totalMin = Math.max(1L, Math.round(chargeTimeMs / 60_000.0));
+        if (totalMin < 60L) return "~" + totalMin + "m to full";
+        long h = totalMin / 60L;
+        long m = totalMin % 60L;
+        return m == 0L ? "~" + h + "h to full" : "~" + h + "h " + m + "m to full";
+    }
+
     private static String plugLabel(int plugged) {
-        switch (plugged) {
-            case BatteryManager.BATTERY_PLUGGED_AC: return "AC";
-            case BatteryManager.BATTERY_PLUGGED_USB: return "USB";
-            case BatteryManager.BATTERY_PLUGGED_WIRELESS: return "WIRELESS";
-            default: return "";
-        }
+        if ((plugged & BatteryManager.BATTERY_PLUGGED_AC) != 0) return "AC";
+        if ((plugged & BatteryManager.BATTERY_PLUGGED_USB) != 0) return "USB";
+        if ((plugged & BatteryManager.BATTERY_PLUGGED_WIRELESS) != 0) return "WIRELESS";
+        if ((plugged & 8) != 0) return "DOCK";
+        return "";
     }
 
     private static String joinDot(List<String> parts) {

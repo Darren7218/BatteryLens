@@ -26,6 +26,9 @@ public class ChargeHabitTipsTest {
 
         // Suppressed once user already sets an 85% limit
         assertNull(ChargeHabitTips.tipFor(sessions, null, null, 85));
+
+        // Still surfaced if explicit limit is 95-100%
+        assertNotNull(ChargeHabitTips.tipFor(sessions, null, null, 100));
     }
 
     @Test

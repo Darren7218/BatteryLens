@@ -33,6 +33,7 @@ final class LiveChartView extends View {
     private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint linePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint areaPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint chargeBandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path linePath = new Path();
     private final Path fillPath = new Path();
     private final RectF readoutBox = new RectF();
@@ -77,6 +78,8 @@ final class LiveChartView extends View {
         linePaint.setStrokeJoin(Paint.Join.ROUND);
 
         areaPaint.setStyle(Paint.Style.FILL);
+        chargeBandPaint.setStyle(Paint.Style.FILL);
+        chargeBandPaint.setColor(Color.argb(light ? 26 : 30, Color.red(socColor), Color.green(socColor), Color.blue(socColor)));
         paint.setFontFeatureSettings("tnum");
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
@@ -248,6 +251,38 @@ final class LiveChartView extends View {
             paint.setStyle(Paint.Style.FILL);
         }
 
+        int n = points.size();
+        boolean inBand = false;
+        float bandStartX = left;
+        for (int i = 0; i < n; i++) {
+            TrendPoint p = points.get(i);
+            float x = first == last ? (left + right) / 2f : left + (right - left) * (p.time - first) / (last - first);
+            if (p.plugged) {
+                if (!inBand) {
+                    bandStartX = x;
+                    inBand = true;
+                } else if (i > 0 && !p.connectsTo(points.get(i - 1))) {
+                    float prevX = first == last ? (left + right) / 2f
+                            : left + (right - left) * (points.get(i - 1).time - first) / (last - first);
+                    if (prevX > bandStartX) c.drawRect(bandStartX, top, prevX, bottom, chargeBandPaint);
+                    bandStartX = x;
+                }
+            } else if (inBand) {
+                float endX = x;
+                if (i > 0 && !p.connectsTo(points.get(i - 1))) {
+                    endX = first == last ? (left + right) / 2f
+                            : left + (right - left) * (points.get(i - 1).time - first) / (last - first);
+                }
+                if (endX > bandStartX) c.drawRect(bandStartX, top, endX, bottom, chargeBandPaint);
+                inBand = false;
+            }
+        }
+        if (inBand) {
+            float endX = first == last ? (left + right) / 2f
+                    : left + (right - left) * (points.get(n - 1).time - first) / (last - first);
+            if (endX > bandStartX) c.drawRect(bandStartX, top, endX, bottom, chargeBandPaint);
+        }
+
         int seriesColor = metric == 2 ? tempColor : metric == 1 ? currentColor : socColor;
         if (shaderColor != seriesColor || shaderBottom != bottom) {
             shaderColor = seriesColor;
@@ -258,7 +293,6 @@ final class LiveChartView extends View {
         linePaint.setColor(seriesColor);
         paint.setColor(seriesColor);
         float dotRadius = dp(2.1f);
-        int n = points.size();
         int step = n < 300 ? 1 : Math.max(1, n / 200);
         linePath.reset();
         fillPath.reset();
@@ -336,7 +370,8 @@ final class LiveChartView extends View {
 
                 tempDate.setTime(sel.time);
                 SimpleDateFormat readoutClock = (last - first >= 24 * 3_600_000L) ? scrubClock : clock;
-                String readout = readoutClock.format(tempDate) + " · " + label(selVal);
+                String readout = readoutClock.format(tempDate) + " · " + label(selVal)
+                        + (sel.plugged ? " · ⚡" : "");
                 paint.setTextSize(dp(11));
                 float textW = paint.measureText(readout);
                 float pillW = textW + dp(16);

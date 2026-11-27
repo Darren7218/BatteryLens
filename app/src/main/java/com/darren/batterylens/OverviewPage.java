@@ -441,7 +441,9 @@ final class OverviewPage {
             String src = CalibrationStore.activeSource(host);
             double start = CalibrationStore.activeStartSoc(host);
             long started = CalibrationStore.activeStartTime(host);
-            String age = started > 0 ? " • " + ui.formatDuration(System.currentTimeMillis() - started) : "";
+            double peakW = CalibrationStore.activePeakPowerW(host);
+            String age = (started > 0 ? " • " + ui.formatDuration(System.currentTimeMillis() - started) : "")
+                    + (Double.isFinite(peakW) && peakW > 0 ? ui.str(R.string.auto_active_peak_fmt, ui.one.format(peakW)) : "");
             String currentPart = r == null || r.soc < 0 ? "" : " → " + ui.one.format(r.soc) + "%";
             String srcLabel = "auto".equals(src)
                     ? ui.str(R.string.auto_recording_source_auto)

@@ -56,6 +56,19 @@ public class TrendAnalysisTest {
         TrendAnalysis stats = new TrendAnalysis(Arrays.asList(point(0, 80, false),
                 new TrendPoint(1_060_000, 60_000, 1, 79, -100, 35, false),
                 new TrendPoint(1_120_000, 120_000, 1, 79, -100, Double.NaN, false)));
-        assertEquals(30, stats.minTemp, .001); assertEquals(35, stats.maxTemp, .001);
+        assertEquals(30, stats.minTemp, .001);
+        assertEquals(35, stats.maxTemp, .001);
+        assertEquals(32.5, stats.avgTemp, .001);
+    }
+
+    @Test public void measuresChargingDurationAndGainRate() {
+        List<TrendPoint> points = Arrays.asList(
+                point(0, 40.0, true),
+                point(10, 45.0, true),
+                point(20, 50.0, true),
+                point(30, 50.0, false));
+        TrendAnalysis stats = new TrendAnalysis(points);
+        assertEquals(20 * 60_000L, stats.chargingMs);
+        assertEquals(30.0, stats.chargeGainPerHour, 0.01);
     }
 }

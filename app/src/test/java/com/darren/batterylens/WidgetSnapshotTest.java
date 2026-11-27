@@ -164,4 +164,52 @@ public class WidgetSnapshotTest {
         assertEquals("~6h 20m left · 96%", s.squareFooter);
         assertEquals("~6h 20m left · Health 96%", s.wideSecondary);
     }
+
+    @Test
+    public void buildChargingIncludesChargeEtaAndBitmaskPlug() {
+        long thirtyTwoMin = 32 * 60_000L;
+        WidgetSnapshot active = WidgetSnapshot.build(
+                55.0,
+                BatteryManager.BATTERY_STATUS_CHARGING,
+                8, // dock bitmask
+                1200.0,
+                5.0,
+                32.0,
+                true,
+                true,
+                true,
+                30.0,
+                4380.0,
+                4,
+                0.02,
+                4565f,
+                "Consistent",
+                Double.NaN,
+                thirtyTwoMin);
+        assertEquals("CHARGING · DOCK", active.fullBadge);
+        assertEquals("Recording · 30% → 55% (+25%) · ~32m to full", active.footerText);
+        assertEquals("Recording · 30%→55%", active.squareFooter);
+
+        WidgetSnapshot passive = WidgetSnapshot.build(
+                55.0,
+                BatteryManager.BATTERY_STATUS_CHARGING,
+                BatteryManager.BATTERY_PLUGGED_AC,
+                1200.0,
+                5.0,
+                32.0,
+                true,
+                true,
+                false,
+                -1,
+                4380.0,
+                4,
+                0.02,
+                4565f,
+                "Consistent",
+                Double.NaN,
+                thirtyTwoMin);
+        assertEquals("~32m to full · Health 95.9% · 4,380 mAh", passive.footerText);
+        assertEquals("~32m to full · 96%", passive.squareFooter);
+        assertEquals("~32m to full · Health 96%", passive.wideSecondary);
+    }
 }
