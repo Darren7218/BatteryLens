@@ -121,7 +121,7 @@ final class TrendsPage {
         String drainText = Double.isFinite(stats.drainPerHour)
                 ? ui.str(R.string.trends_drain_fmt, ui.one.format(stats.drainPerHour))
                 : ui.str(R.string.runtime_collecting_unplugged);
-        trendSummary.setText(ui.str(R.string.trends_summary_fmt,
+        trendSummary.setText(ui.plurals(R.plurals.trends_summary_plurals, stats.count,
                 stats.count, ui.formatDuration(stats.observedMs), tempRange, drainText,
                 ui.formatShortDate(points.get(points.size() - 1).time)));
     }

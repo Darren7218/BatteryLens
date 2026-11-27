@@ -116,8 +116,9 @@ final class OverviewPage {
                     if (!host.isGone() && host.isActivityVisible()) host.refreshBattery();
                 });
                 MonitorWatchdogJobService.cancel(host);
-                BatteryMonitorService.stopMonitoring(host);
+            BatteryMonitorService.stopMonitoring(host);
             }
+            BatteryLensTileService.requestListening(host);
             host.refreshBattery();
         });
 
@@ -221,7 +222,7 @@ final class OverviewPage {
             source = !ready ? (estimate.usedCount < 3
                     ? ui.str(R.string.health_preliminary_fmt, estimate.usedCount)
                     : ui.str(R.string.health_disagree_note))
-                    : ui.str(R.string.health_checked_fmt, estimate.usedCount);
+                    : ui.plurals(R.plurals.health_checked_plurals, estimate.usedCount, estimate.usedCount);
             confidence = !ready ? (estimate.usedCount < 3
                     ? ui.str(R.string.confidence_collect)
                     : ui.str(R.string.confidence_inconsistent))
@@ -369,11 +370,11 @@ final class OverviewPage {
             measuredDegradation.setVisibility(View.VISIBLE);
             if (checkedHealth != null) {
                 double proj = Math.max(40.0, checkedHealth - measured.annualFadePct);
-                measuredDegradation.setText(ui.str(R.string.insight_measured_fade_projected_fmt,
-                        measured.annualFadePct, proj, measured.sessionCount, measured.spanDays));
+                measuredDegradation.setText(ui.plurals(R.plurals.insight_measured_fade_projected_plurals,
+                        measured.sessionCount, measured.annualFadePct, proj, measured.sessionCount, measured.spanDays));
             } else {
-                measuredDegradation.setText(ui.str(R.string.insight_measured_fade_fmt,
-                        measured.annualFadePct, measured.sessionCount, measured.spanDays));
+                measuredDegradation.setText(ui.plurals(R.plurals.insight_measured_fade_plurals,
+                        measured.sessionCount, measured.annualFadePct, measured.sessionCount, measured.spanDays));
             }
         } else {
             measuredDegradation.setVisibility(View.GONE);

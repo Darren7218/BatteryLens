@@ -104,7 +104,8 @@ final class SessionsPage {
             if (session.used) eligible++;
             duration += session.durationMs();
         }
-        sessionSummary.setText(ui.str(R.string.sessions_summary_fmt, sessions.size(), eligible, ui.formatDuration(duration)));
+        sessionSummary.setText(ui.plurals(R.plurals.sessions_summary_plurals, sessions.size(),
+                sessions.size(), eligible, ui.formatDuration(duration)));
         sessionList.removeAllViews();
         int shown = 0;
         int tileRipple = ui.tileRipple;
@@ -154,7 +155,8 @@ final class SessionsPage {
             item.addView(ui.textRaw(subText, 13, badgeColor, s.used ? Typeface.BOLD : Typeface.NORMAL), ui.marginTop(5));
             item.setFocusable(true);
             item.setClickable(true);
-            item.setContentDescription(ui.str(R.string.sessions_a11y_fmt, formattedDate, deltaGain,
+            item.setContentDescription(ui.plurals(R.plurals.sessions_a11y_plurals, Math.abs(deltaGain),
+                    formattedDate, deltaGain,
                     s.used ? ui.str(R.string.sessions_a11y_eligible) : ui.str(R.string.sessions_a11y_history)));
             item.setOnClickListener(v -> showSession(s));
             sessionList.addView(item, ui.marginTop(10));
@@ -167,23 +169,31 @@ final class SessionsPage {
         double charged = s.endUah > s.startUah && s.startUah > 0 ? (s.endUah - s.startUah) / 1000.0 : Double.NaN;
         double energyWh = Double.isFinite(charged) && s.startVoltageMv > 0 && s.endVoltageMv > 0
                 ? charged * (s.startVoltageMv + s.endVoltageMv) / 2_000_000.0 : Double.NaN;
-        String detail = ui.formatShortDate(s.startTime) + " → " + ui.formatShortDate(s.endTime)
-                + "\n\nLevel: " + ui.one.format(s.startSoc) + "% → " + ui.one.format(s.endSoc) + "%"
-                + "\nDuration: " + ui.formatDuration(s.durationMs())
-                + "\nNet charge added: " + (Double.isFinite(charged) ? ui.zero.format(charged) + " mAh" : "Unavailable")
-                + "\nAverage net current: " + (Double.isFinite(charged) && s.durationMs() >= 60_000 ? ui.zero.format(charged * 3_600_000 / s.durationMs()) + " mA" : "Unavailable")
-                + "\nEstimated net energy: " + (Double.isFinite(energyWh) ? ui.one.format(energyWh) + " Wh" : "Unavailable")
-                + "\nPeak charging power: " + (Double.isFinite(s.peakPowerW) ? ui.one.format(s.peakPowerW) + " W" : "Unavailable")
-                + "\nPower source: " + host.plugName(s.plugType)
-                + "\nHotspot marked: " + (s.hotspotMarked ? "Yes (manual)" : "No")
-                + "\nCapacity estimate: " + (Double.isFinite(s.fccMah) ? ui.zero.format(s.fccMah) + " mAh" : "Unavailable")
-                + "\nEndpoint-only comparison: " + (Double.isFinite(s.endpointFccMah) ? ui.zero.format(s.endpointFccMah) + " mAh" : "Unavailable")
-                + "\nMulti-point agreement: " + (Double.isFinite(s.fitSpread) ? ui.one.format(s.fitSpread * 100) + "% spread across " + s.fitPairs + " comparisons" : "Unavailable")
-                + "\nCharging reversals: " + s.reversals
-                + "\nTime paused after progress: " + ui.formatDuration(s.pausedMs)
-                + "\nTemperature: " + (Double.isFinite(s.minTemp) && Double.isFinite(s.maxTemp) ? ui.one.format(s.minTemp) + "–" + ui.one.format(s.maxTemp) + "°C" : "Unavailable")
-                + "\nObservations: " + s.samples + " · " + s.source
-                + "\n\n" + (s.used ? "Eligible for median filtering. " : "Excluded from health estimate. ") + s.reason;
+        String unavail = ui.str(R.string.unavailable_label);
+        String detail = ui.str(R.string.session_detail_body_fmt,
+                ui.formatShortDate(s.startTime), ui.formatShortDate(s.endTime),
+                ui.one.format(s.startSoc), ui.one.format(s.endSoc),
+                ui.formatDuration(s.durationMs()),
+                Double.isFinite(charged) ? ui.str(R.string.fmt_mah, ui.zero.format(charged)) : unavail,
+                Double.isFinite(charged) && s.durationMs() >= 60_000
+                        ? ui.str(R.string.fmt_ma, ui.zero.format(charged * 3_600_000 / s.durationMs())) : unavail,
+                Double.isFinite(energyWh) ? ui.str(R.string.fmt_wh, ui.one.format(energyWh)) : unavail,
+                Double.isFinite(s.peakPowerW) ? ui.str(R.string.fmt_watts, ui.one.format(s.peakPowerW)) : unavail,
+                host.plugName(s.plugType),
+                s.hotspotMarked ? ui.str(R.string.session_detail_yes) : ui.str(R.string.session_detail_no),
+                Double.isFinite(s.fccMah) ? ui.str(R.string.fmt_mah, ui.zero.format(s.fccMah)) : unavail,
+                Double.isFinite(s.endpointFccMah) ? ui.str(R.string.fmt_mah, ui.zero.format(s.endpointFccMah)) : unavail,
+                Double.isFinite(s.fitSpread)
+                        ? ui.plurals(R.plurals.session_detail_spread_plurals, s.fitPairs, ui.one.format(s.fitSpread * 100), s.fitPairs)
+                        : unavail,
+                s.reversals,
+                ui.formatDuration(s.pausedMs),
+                Double.isFinite(s.minTemp) && Double.isFinite(s.maxTemp)
+                        ? ui.str(R.string.session_detail_temp_fmt, ui.one.format(s.minTemp), ui.one.format(s.maxTemp))
+                        : unavail,
+                s.samples, s.source,
+                s.used ? ui.str(R.string.session_detail_eligible) : ui.str(R.string.session_detail_excluded),
+                s.reason);
         ui.dialogBuilder().setTitle(R.string.dialog_session_title)
                 .setMessage(detail)
                 .setNegativeButton(R.string.btn_delete_session, (dialog, which) -> confirmDeleteSession(s))

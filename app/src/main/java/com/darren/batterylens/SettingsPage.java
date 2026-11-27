@@ -23,6 +23,7 @@ final class SettingsPage {
     private static final int[] CHARGE_TARGETS = {70, 80, 85, 90, 100};
     private static final int[] HEAT_TARGETS = {38, 40, 42, 45};
     private static final int[] LOW_TARGETS = {0, 10, 15, 20, 25};
+    private static final int[] CAPACITY_PRESETS = {4000, 4500, 4565, 5000, 5500, 6000};
 
     private final UiKit ui;
     private final MainActivity host;
@@ -224,6 +225,25 @@ final class SettingsPage {
         designCapacityInput.setBackground(ui.inputBackground());
         designCapacityInput.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12));
         design.addView(designCapacityInput, ui.marginTop(12));
+        design.addView(ui.text(R.string.capacity_presets_label, 12, ui.secondary, Typeface.BOLD), ui.marginTop(10));
+        for (int rowStart = 0; rowStart < CAPACITY_PRESETS.length; rowStart += 3) {
+            LinearLayout presetRow = ui.metricRow();
+            for (int j = 0; j < 3; j++) {
+                final int mah = CAPACITY_PRESETS[rowStart + j];
+                Button preset = ui.ghostButton(R.string.btn_save_capacity);
+                preset.setText(ui.str(R.string.preset_mah_fmt, mah));
+                preset.setTextSize(12);
+                preset.setMinimumHeight(ui.dp(40));
+                preset.setMinHeight(ui.dp(40));
+                preset.setPadding(ui.dp(6), ui.dp(6), ui.dp(6), ui.dp(6));
+                preset.setOnClickListener(v -> {
+                    designCapacityInput.setText(String.valueOf(mah));
+                    saveDesignCapacity();
+                });
+                presetRow.addView(preset, ui.weightedParams(1, j == 0 ? 0 : 6));
+            }
+            design.addView(presetRow, ui.marginTop(8));
+        }
         Button save = ui.filledButton(R.string.btn_save_capacity);
         design.addView(save, ui.marginTop(10));
         save.setOnClickListener(v -> saveDesignCapacity());

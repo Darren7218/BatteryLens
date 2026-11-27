@@ -145,16 +145,16 @@ public class BatteryMonitorService extends Service {
         if (rt.getBoolean("boot_block_notified", false)) return;
         NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null || !nm.areNotificationsEnabled()) return;
-        ensureChannels(nm);
+        ensureChannels(app, nm);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent open = PendingIntent.getActivity(app, 2, new Intent(app, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), flags);
-        String msg = blockedBySystem
-                ? "Silent fallback is recording in the background after restart. Tap once to restore full live monitoring."
-                : "Tap once to restore full live battery monitoring.";
+        String msg = app.getString(blockedBySystem
+                ? R.string.notif_fallback_blocked
+                : R.string.notif_fallback_generic);
         Notification.Builder b = builderFor(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("BatteryLens background fallback")
+                .setContentTitle(app.getString(R.string.notif_fallback_title))
                 .setContentText(msg)
                 .setStyle(new Notification.BigTextStyle().bigText(msg))
                 .setContentIntent(open)
@@ -165,10 +165,10 @@ public class BatteryMonitorService extends Service {
         rt.edit().putBoolean("boot_block_notified", true).apply();
     }
 
-    private static void ensureChannels(NotificationManager manager) {
+    private static void ensureChannels(Context c, NotificationManager manager) {
         if (Build.VERSION.SDK_INT < 26 || manager == null) return;
         NotificationChannel silentMonitor = new NotificationChannel(
-                CHANNEL, "Silent battery monitoring", NotificationManager.IMPORTANCE_MIN);
+                CHANNEL, c.getString(R.string.notif_channel_monitor_name), NotificationManager.IMPORTANCE_MIN);
         silentMonitor.setSound(null, null);
         silentMonitor.enableVibration(false);
         silentMonitor.enableLights(false);
@@ -176,7 +176,8 @@ public class BatteryMonitorService extends Service {
         silentMonitor.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
         manager.createNotificationChannel(silentMonitor);
         manager.deleteNotificationChannel(LEGACY_CHANNEL);
-        manager.createNotificationChannel(new NotificationChannel(ALERTS, "Charge and temperature alerts", NotificationManager.IMPORTANCE_DEFAULT));
+        manager.createNotificationChannel(new NotificationChannel(
+                ALERTS, c.getString(R.string.notif_channel_alerts_name), NotificationManager.IMPORTANCE_DEFAULT));
     }
 
     private static Notification.Builder builderFor(Context c, String channelId) {
@@ -201,12 +202,12 @@ public class BatteryMonitorService extends Service {
     @Override public void onCreate() {
         super.onCreate();
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        ensureChannels(manager);
+        ensureChannels(this, manager);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         openAppIntent = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), flags);
         stopMonitorIntent = PendingIntent.getService(this, 1, new Intent(this, BatteryMonitorService.class).setAction(STOP), flags);
 
-        Notification initial = notification("Starting battery monitor");
+        Notification initial = notification(getString(R.string.notif_monitor_starting));
         if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIF_MONITOR, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(NOTIF_MONITOR, initial);
 
@@ -220,6 +221,7 @@ public class BatteryMonitorService extends Service {
         starting = false;
         if (manager != null) manager.cancel(NOTIF_RESUME);
         notifyUiChanged();
+        BatteryLensTileService.requestListening(this);
 
         SharedPreferences rt = CalibrationStore.runtimePrefs(this);
         if (rt.getBoolean("boot_block_notified", false)) {
@@ -257,14 +259,16 @@ public class BatteryMonitorService extends Service {
         if (STOP.equals(action)) {
             selfStopping = true;
             CalibrationStore.setAutoEnabled(this, false);
-            CalibrationStore.finishCheckpointAsync(this, "Monitoring stopped by you", () -> {
+            CalibrationStore.finishCheckpointAsync(this, getString(R.string.notif_stop_by_user), () -> {
                 notifyUiChanged();
                 BatteryWidgetUpdater.updateAllIfPinnedAsync(this);
+                BatteryLensTileService.requestListening(this);
             });
             MonitorWatchdogJobService.cancel(this);
             stopSelf();
             notifyUiChanged();
             BatteryWidgetUpdater.updateAllIfPinnedAsync(this);
+            BatteryLensTileService.requestListening(this);
             return START_NOT_STICKY;
         }
         if (selfStopping || (!CalibrationStore.isAutoEnabled(this) && !CalibrationStore.hasActive(this))) {
@@ -411,9 +415,18 @@ public class BatteryMonitorService extends Service {
         }
         if (notificationsAllowed) {
             events = alertRules.evaluate(r.soc, r.temperatureC(), r.isPlugged(), target, heat, low);
-            if ((events & 1) != 0) alert(manager, 101, "Charge target reached", "Battery is at " + Math.round(r.soc) + "%. You can unplug when convenient.");
-            if ((events & 2) != 0) alert(manager, 102, "Battery temperature alert", "Battery temperature is " + Math.round(r.temperatureC()) + "°C. Your selected threshold is " + heat + "°C.");
-            if ((events & 4) != 0) alert(manager, 103, "Low battery", "Battery is at " + Math.round(r.soc) + "%. Consider charging soon.");
+            if ((events & 1) != 0) {
+                alert(manager, 101, getString(R.string.alert_target_title),
+                        getString(R.string.alert_target_msg_fmt, Math.round(r.soc)));
+            }
+            if ((events & 2) != 0) {
+                alert(manager, 102, getString(R.string.alert_heat_title),
+                        getString(R.string.alert_heat_msg_fmt, Math.round(r.temperatureC()), heat));
+            }
+            if ((events & 4) != 0) {
+                alert(manager, 103, getString(R.string.alert_low_title),
+                        getString(R.string.alert_low_msg_fmt, Math.round(r.soc)));
+            }
         }
 
         if (configChanged || prevTarget != alertRules.targetSent || prevHeat != alertRules.heatSent || prevLow != alertRules.lowSent) {
@@ -425,7 +438,7 @@ public class BatteryMonitorService extends Service {
     }
 
     private static String formatDetail(Context app, BatteryReadings r) {
-        if (r == null) return "Waiting for battery readings";
+        if (r == null) return app.getString(R.string.notif_waiting_readings);
         boolean active = CalibrationStore.hasActiveFast(app);
         double delta = active ? Math.max(0.0, r.soc - CalibrationStore.activeStartSoc(app)) : Double.NaN;
         return formatDetailText(r.soc, r.status, r.isPlugged(), r.temperatureC(), active, delta);
@@ -450,10 +463,10 @@ public class BatteryMonitorService extends Service {
 
     private Notification notification(String detail) {
         Notification.Action stopAction = new Notification.Action.Builder(
-                (Icon) null, "Stop monitoring", stopMonitorIntent).build();
+                (Icon) null, getString(R.string.notif_action_stop), stopMonitorIntent).build();
         Notification.Builder b = builderFor(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle("BatteryLens monitoring")
+                .setContentTitle(getString(R.string.notif_monitor_title))
                 .setContentText(detail)
                 .setStyle(new Notification.BigTextStyle().bigText(detail))
                 .setContentIntent(openAppIntent)
@@ -506,6 +519,7 @@ public class BatteryMonitorService extends Service {
         }
         notifyUiChanged();
         BatteryWidgetUpdater.updateAllIfPinnedAsync(this);
+        BatteryLensTileService.requestListening(this);
         super.onDestroy();
     }
 

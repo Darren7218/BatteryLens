@@ -141,6 +141,10 @@ final class UiKit {
         return ctx.getString(resId, args);
     }
 
+    String plurals(int resId, int quantity, Object... args) {
+        return ctx.getResources().getQuantityString(resId, quantity, args);
+    }
+
     int dp(int v) {
         return (int) (v * density + 0.5f);
     }

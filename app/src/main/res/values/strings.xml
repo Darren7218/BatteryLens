@@ -62,6 +62,7 @@
     <string name="fmt_ma">%1$s mA</string>
     <string name="fmt_volts">%.2f V</string>
     <string name="fmt_watts">%1$s W</string>
+    <string name="fmt_wh">%1$s Wh</string>
     <string name="fmt_mah">%1$s mAh</string>
     <string name="fmt_percent">%1$s%%</string>
     <string name="fmt_temp_label">%1$s°C · %2$s</string>
@@ -76,7 +77,10 @@
     <string name="health_need_new_sessions">Earlier estimates are saved in Sessions. Collect new sessions for a checked result.</string>
     <string name="health_preliminary_fmt">Preliminary capacity: %1$d of 3 eligible sessions. Health appears when readings agree.</string>
     <string name="health_disagree_note">Charge sessions disagree. Review Sessions and collect another steady charge.</string>
-    <string name="health_checked_fmt">Median of %1$d eligible sessions. Fuel-gauge estimate, not a lab measurement.</string>
+    <plurals name="health_checked_plurals">
+        <item quantity="one">Median of %1$d eligible session. Fuel-gauge estimate, not a lab measurement.</item>
+        <item quantity="other">Median of %1$d eligible sessions. Fuel-gauge estimate, not a lab measurement.</item>
+    </plurals>
     <string name="confidence_none">Not enough data</string>
     <string name="confidence_collect">Collect more data</string>
     <string name="confidence_inconsistent">Inconsistent</string>
@@ -164,8 +168,14 @@
     <string name="hotspot_marked_fmt">\nHotspot manually marked for %1$s</string>
     <string name="insight_forecast_degradation">Estimated aging pace: ~%1$.1f%%/yr · from temp, load &amp; charge limit</string>
     <string name="insight_forecast_degradation_projected">Estimated aging pace: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo</string>
-    <string name="insight_measured_fade_fmt">Measured capacity trend: ~%1$.1f%%/yr (%2$d eligible sessions over %3$d days)</string>
-    <string name="insight_measured_fade_projected_fmt">Measured capacity trend: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo (%3$d sessions / %4$dd)</string>
+    <plurals name="insight_measured_fade_plurals">
+        <item quantity="one">Measured capacity trend: ~%1$.1f%%/yr (%2$d eligible session over %3$d days)</item>
+        <item quantity="other">Measured capacity trend: ~%1$.1f%%/yr (%2$d eligible sessions over %3$d days)</item>
+    </plurals>
+    <plurals name="insight_measured_fade_projected_plurals">
+        <item quantity="one">Measured capacity trend: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo (%3$d session / %4$dd)</item>
+        <item quantity="other">Measured capacity trend: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo (%3$d sessions / %4$dd)</item>
+    </plurals>
     <string name="insight_model_degradation_secondary">Model pace: ~%1$.1f%%/yr · from temp, load &amp; charge limit</string>
 
     <!-- Trends page -->
@@ -191,7 +201,10 @@
     <string name="chart_newer">newer</string>
     <string name="trends_temp_range_fmt">%1$s–%2$s°C</string>
     <string name="trends_drain_fmt">%1$s percentage points/hour</string>
-    <string name="trends_summary_fmt">%1$d readings · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</string>
+    <plurals name="trends_summary_plurals">
+        <item quantity="one">%1$d reading · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
+        <item quantity="other">%1$d readings · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
+    </plurals>
     <string name="section_reading_chart">Reading the chart</string>
     <string name="subtitle_reading_chart">Positive current means energy is entering the battery; negative means it is leaving, according to Android’s API. Some firmware reports different units or signs. This app does not guess a correction.</string>
     <string name="trends_drain_caveat">Observed drain needs at least 30 minutes and a 2-point level drop while unplugged. It excludes large jumps, charging, and monitoring gaps. It is not a prediction of remaining battery life.</string>
@@ -215,7 +228,10 @@
     <string name="filter_eligible">Eligible</string>
     <string name="filter_history">History</string>
     <string name="sessions_none_yet">No sessions yet</string>
-    <string name="sessions_summary_fmt">%1$d saved · %2$d eligible · %3$s recorded</string>
+    <plurals name="sessions_summary_plurals">
+        <item quantity="one">%1$d saved · %2$d eligible · %3$s recorded</item>
+        <item quantity="other">%1$d saved · %2$d eligible · %3$s recorded</item>
+    </plurals>
     <string name="sessions_empty_msg">No completed sessions yet. Enable monitoring and charge normally to start your journal.</string>
     <string name="sessions_filter_empty">No sessions match this filter.</string>
     <string name="sessions_headline_fmt">%1$s%% → %2$s%%  ·  %3$s</string>
@@ -226,7 +242,10 @@
     <string name="dialog_delete_session_title">Delete this session?</string>
     <string name="dialog_delete_session_msg">Removes this saved charging session from your journal and updates your capacity estimate.</string>
     <string name="btn_delete">Delete</string>
-    <string name="sessions_a11y_fmt">%1$s, %2$d percentage points gained, %3$s. Show details</string>
+    <plurals name="sessions_a11y_plurals">
+        <item quantity="one">%1$s, %2$d percentage point gained, %3$s. Show details</item>
+        <item quantity="other">%1$s, %2$d percentage points gained, %3$s. Show details</item>
+    </plurals>
     <string name="sessions_a11y_eligible">eligible</string>
     <string name="sessions_a11y_history">history only</string>
     <string name="btn_export_sessions">Export all sessions as CSV</string>
@@ -236,6 +255,16 @@
     <string name="btn_keep_history">Keep history</string>
     <string name="toast_no_sessions">No sessions to export yet</string>
     <string name="dialog_session_title">Charging session</string>
+    <string name="session_detail_yes">Yes (manual)</string>
+    <string name="session_detail_no">No</string>
+    <string name="session_detail_eligible">Eligible for median filtering. </string>
+    <string name="session_detail_excluded">Excluded from health estimate. </string>
+    <plurals name="session_detail_spread_plurals">
+        <item quantity="one">%1$s%% spread across %2$d comparison</item>
+        <item quantity="other">%1$s%% spread across %2$d comparisons</item>
+    </plurals>
+    <string name="session_detail_temp_fmt">%1$s–%2$s°C</string>
+    <string name="session_detail_body_fmt">%1$s → %2$s\n\nLevel: %3$s%% → %4$s%%\nDuration: %5$s\nNet charge added: %6$s\nAverage net current: %7$s\nEstimated net energy: %8$s\nPeak charging power: %9$s\nPower source: %10$s\nHotspot marked: %11$s\nCapacity estimate: %12$s\nEndpoint-only comparison: %13$s\nMulti-point agreement: %14$s\nCharging reversals: %15$d\nTime paused after progress: %16$s\nTemperature: %17$s\nObservations: %18$d · %19$s\n\n%20$s%21$s</string>
 
     <!-- Settings page -->
     <string name="settings_title">Make it work for you</string>
@@ -308,6 +337,8 @@
     <string name="subtitle_design_capacity">Enter your device\'s rated battery capacity in mAh (e.g., S24 FE uses 4565 mAh rated / 4700 mAh typical). Affects displayed health %, not measured mAh.</string>
     <string name="hint_rated_capacity">Rated capacity in mAh</string>
     <string name="a11y_rated_capacity">Rated battery capacity in milliamp hours</string>
+    <string name="capacity_presets_label">Quick presets</string>
+    <string name="preset_mah_fmt">%1$d mAh</string>
     <string name="btn_save_capacity">Save rated capacity</string>
     <string name="toast_capacity_saved">Rated capacity saved</string>
     <string name="toast_capacity_invalid">Enter a valid capacity in mAh</string>
@@ -376,4 +407,28 @@
     <string name="cap_high">High</string>
     <string name="cap_full">Full</string>
     <string name="cap_unsupported">Unsupported</string>
+
+    <!-- Quick Settings tile & background notifications -->
+    <string name="qs_tile_label">BatteryLens</string>
+    <string name="qs_tile_level_fmt">Battery %1$d%%</string>
+    <string name="qs_state_live">Live</string>
+    <string name="qs_state_standby">Standby</string>
+    <string name="qs_state_paused">Paused</string>
+    <string name="notif_channel_monitor_name">Silent battery monitoring</string>
+    <string name="notif_channel_alerts_name">Charge and temperature alerts</string>
+    <string name="notif_monitor_title">BatteryLens monitoring</string>
+    <string name="notif_monitor_starting">Starting battery monitor</string>
+    <string name="notif_action_stop">Stop monitoring</string>
+    <string name="notif_stop_by_user">Monitoring stopped by you</string>
+    <string name="notif_stop_auto_reason">Automatic monitoring disabled</string>
+    <string name="notif_waiting_readings">Waiting for battery readings</string>
+    <string name="notif_fallback_title">BatteryLens background fallback</string>
+    <string name="notif_fallback_blocked">Silent fallback is recording in the background after restart. Tap once to restore full live monitoring.</string>
+    <string name="notif_fallback_generic">Tap once to restore full live battery monitoring.</string>
+    <string name="alert_target_title">Charge target reached</string>
+    <string name="alert_target_msg_fmt">Battery is at %1$d%%. You can unplug when convenient.</string>
+    <string name="alert_heat_title">Battery temperature alert</string>
+    <string name="alert_heat_msg_fmt">Battery temperature is %1$d°C. Your selected threshold is %2$d°C.</string>
+    <string name="alert_low_title">Low battery</string>
+    <string name="alert_low_msg_fmt">Battery is at %1$d%%. Consider charging soon.</string>
 </resources>
