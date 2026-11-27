@@ -53,6 +53,7 @@ final class HealthChartView extends View {
         label.setTextSize(dp(11));
         label.setFontFeatureSettings("tnum");
         setMinimumHeight((int) dp(170));
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
     void setData(List<CalibrationStore.Session> sessions, float designMah) {
@@ -80,9 +81,15 @@ final class HealthChartView extends View {
                 health.set(r, tmp);
             }
         }
-        setContentDescription(health.isEmpty()
-                ? "No eligible sessions to chart"
-                : health.size() + " eligible session estimates. Values are listed in recent sessions.");
+        if (health.isEmpty()) {
+            setContentDescription("No eligible sessions to chart");
+        } else {
+            double firstPct = health.get(0);
+            double latestPct = health.get(health.size() - 1);
+            setContentDescription(String.format(java.util.Locale.getDefault(),
+                    "Capacity trend chart, %d eligible sessions from %.1f percent to %.1f percent.",
+                    health.size(), firstPct, latestPct));
+        }
         invalidate();
     }
 

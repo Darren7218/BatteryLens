@@ -1,0 +1,187 @@
+package com.darren.batterylens;
+
+import android.app.AlertDialog;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.List;
+
+/** Sessions tab: health trend chart, filterable journal cards, details dialog, and CSV export. */
+final class SessionsPage {
+    private final UiKit ui;
+    private final MainActivity host;
+
+    HealthChartView chart;
+    private LinearLayout sessionList;
+    private TextView historyValue, sessionSummary;
+    private boolean built;
+
+    int sessionFilter;
+    int healthWindowDays;
+    private List<CalibrationStore.Session> historySnapshot;
+    private int historyFilter = -1;
+    private float historyDesign = Float.NaN;
+
+    SessionsPage(UiKit ui, MainActivity host) {
+        this.ui = ui;
+        this.host = host;
+    }
+
+    void build(LinearLayout root) {
+        built = true;
+        root.addView(ui.text(R.string.sessions_title, 24, ui.primary, Typeface.BOLD));
+        root.addView(ui.text(R.string.sessions_subtitle, 14, ui.secondary, Typeface.NORMAL), ui.marginTop(6));
+
+        LinearLayout trend = ui.section(root, R.string.section_capacity_trend, R.string.subtitle_capacity_trend);
+        int hwIdx = healthWindowDays == 7 ? 0 : healthWindowDays == 30 ? 1 : healthWindowDays == 90 ? 2 : 3;
+        LinearLayout hwBar = ui.segmentedBar(
+                new int[]{R.string.window_7d, R.string.window_30d, R.string.window_90d, R.string.window_all},
+                hwIdx, index -> {
+                    healthWindowDays = new int[]{7, 30, 90, 0}[index];
+                    List<CalibrationStore.Session> sessions = host.getCachedSessions();
+                    if (sessions != null) chart.setData(sessions, CalibrationStore.designCapacity(host), healthWindowDays);
+                });
+        trend.addView(hwBar, ui.marginTop(12));
+        chart = new HealthChartView(host);
+        trend.addView(chart, ui.marginTop(8, ui.dp(180)));
+
+        LinearLayout history = ui.section(root, R.string.section_charging_journal, R.string.subtitle_charging_journal);
+        sessionSummary = ui.text(R.string.sessions_none_yet, 13, ui.accent, Typeface.BOLD);
+        history.addView(sessionSummary, ui.marginTop(12));
+        LinearLayout filterBar = ui.segmentedBar(
+                new int[]{R.string.filter_all, R.string.filter_eligible, R.string.filter_history},
+                sessionFilter, index -> {
+                    sessionFilter = index;
+                    List<CalibrationStore.Session> sessions = host.getCachedSessions();
+                    if (sessions != null) updateHistory(sessions, CalibrationStore.designCapacity(host));
+                });
+        history.addView(filterBar, ui.marginTop(10));
+        historyValue = ui.text(R.string.sessions_none_yet, 14, ui.primary, Typeface.NORMAL);
+        historyValue.setLineSpacing(ui.dp(3), 1.1f);
+        history.addView(historyValue, ui.marginTop(12));
+        sessionList = new LinearLayout(host);
+        sessionList.setOrientation(LinearLayout.VERTICAL);
+        history.addView(sessionList);
+
+        Button export = ui.filledButton(R.string.btn_export_sessions);
+        root.addView(export, ui.marginTop(14));
+        export.setOnClickListener(v -> host.exportSessions());
+
+        Button clear = ui.ghostButton(R.string.btn_clear_sessions);
+        root.addView(clear, ui.marginTop(10));
+        clear.setOnClickListener(v -> new AlertDialog.Builder(host)
+                .setTitle(R.string.dialog_clear_sessions_title)
+                .setMessage(R.string.dialog_clear_sessions_msg)
+                .setNegativeButton(R.string.btn_keep_history, null)
+                .setPositiveButton(R.string.btn_clear, (dialog, which) -> CalibrationStore.clearHistoryAsync(host, (changed, note) -> {
+                    if (host.isGone()) return;
+                    host.onHistoryCleared();
+                    historySnapshot = null;
+                    host.refreshBattery();
+                    BatteryWidgetUpdater.updateAllIfPinnedAsync(host);
+                })).show());
+    }
+
+    void render(List<CalibrationStore.Session> sessions, float design) {
+        if (!built || sessions == null) return;
+        updateHistory(sessions, design);
+        chart.setData(sessions, design, healthWindowDays);
+    }
+
+    private void updateHistory(List<CalibrationStore.Session> sessions, float design) {
+        if (historySnapshot == sessions && historyFilter == sessionFilter && historyDesign == design
+                && sessionList.getChildCount() > 0) return;
+        historySnapshot = sessions;
+        historyFilter = sessionFilter;
+        historyDesign = design;
+        int eligible = 0;
+        long duration = 0;
+        for (CalibrationStore.Session session : sessions) {
+            if (session.used) eligible++;
+            duration += session.durationMs();
+        }
+        sessionSummary.setText(ui.str(R.string.sessions_summary_fmt, sessions.size(), eligible, ui.formatDuration(duration)));
+        sessionList.removeAllViews();
+        int shown = 0;
+        int tileRipple = Color.argb(44, 109, 235, 209);
+        for (int i = sessions.size() - 1; i >= 0; i--) {
+            CalibrationStore.Session s = sessions.get(i);
+            if (sessionFilter == 1 && !s.used || sessionFilter == 2 && s.used) continue;
+            shown++;
+            LinearLayout item = new LinearLayout(host);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14));
+            item.setBackground(ui.rippleDrawable(ui.surface, ui.stroke, 16, tileRipple));
+
+            LinearLayout topRow = new LinearLayout(host);
+            topRow.setGravity(Gravity.CENTER_VERTICAL);
+            String formattedDate = ui.formatShortDate(s.endTime);
+            TextView dateLabel = ui.textRaw(formattedDate, 12, ui.secondary, Typeface.NORMAL);
+            topRow.addView(dateLabel, ui.weightedParams(1, 0));
+            int badgeColor = s.used ? ui.accent : ui.warning;
+            int deltaGain = Math.round((float) s.deltaSoc());
+            String badgeLabel = (deltaGain >= 0 ? "+" : "") + deltaGain + "%";
+            TextView deltaBadge = ui.textRaw(badgeLabel, 11, badgeColor, Typeface.BOLD);
+            deltaBadge.setFontFeatureSettings("tnum");
+            deltaBadge.setPadding(ui.dp(8), ui.dp(3), ui.dp(8), ui.dp(3));
+            deltaBadge.setBackground(ui.chipDrawable(
+                    Color.argb(34, Color.red(badgeColor), Color.green(badgeColor), Color.blue(badgeColor)),
+                    Color.argb(90, Color.red(badgeColor), Color.green(badgeColor), Color.blue(badgeColor)), 10));
+            topRow.addView(deltaBadge);
+            item.addView(topRow);
+
+            TextView headline = ui.textRaw(ui.str(R.string.sessions_headline_fmt,
+                    ui.zero.format(s.startSoc), ui.zero.format(s.endSoc), ui.formatDuration(s.durationMs())),
+                    17, ui.primary, Typeface.BOLD);
+            headline.setFontFeatureSettings("tnum");
+            item.addView(headline, ui.marginTop(6));
+            String subText = s.used
+                    ? ui.str(R.string.sessions_eligible_fmt, ui.zero.format(s.fccMah))
+                    : ui.str(R.string.sessions_history_fmt, s.reason.split(" • ")[0]);
+            item.addView(ui.textRaw(subText, 13, badgeColor, s.used ? Typeface.BOLD : Typeface.NORMAL), ui.marginTop(5));
+            item.setFocusable(true);
+            item.setClickable(true);
+            item.setContentDescription(ui.str(R.string.sessions_a11y_fmt, formattedDate, deltaGain,
+                    s.used ? ui.str(R.string.sessions_a11y_eligible) : ui.str(R.string.sessions_a11y_history)));
+            item.setOnClickListener(v -> showSession(s));
+            sessionList.addView(item, ui.marginTop(10));
+        }
+        historyValue.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
+        historyValue.setText(sessions.isEmpty() ? R.string.sessions_empty_msg : R.string.sessions_filter_empty);
+    }
+
+    private void showSession(CalibrationStore.Session s) {
+        double charged = s.endUah > s.startUah && s.startUah > 0 ? (s.endUah - s.startUah) / 1000.0 : Double.NaN;
+        double energyWh = Double.isFinite(charged) && s.startVoltageMv > 0 && s.endVoltageMv > 0
+                ? charged * (s.startVoltageMv + s.endVoltageMv) / 2_000_000.0 : Double.NaN;
+        String detail = ui.formatShortDate(s.startTime) + " → " + ui.formatShortDate(s.endTime)
+                + "\n\nLevel: " + ui.one.format(s.startSoc) + "% → " + ui.one.format(s.endSoc) + "%"
+                + "\nDuration: " + ui.formatDuration(s.durationMs())
+                + "\nNet charge added: " + (Double.isFinite(charged) ? ui.zero.format(charged) + " mAh" : "Unavailable")
+                + "\nAverage net current: " + (Double.isFinite(charged) && s.durationMs() >= 60_000 ? ui.zero.format(charged * 3_600_000 / s.durationMs()) + " mA" : "Unavailable")
+                + "\nEstimated net energy: " + (Double.isFinite(energyWh) ? ui.one.format(energyWh) + " Wh" : "Unavailable")
+                + "\nPower source: " + host.plugName(s.plugType)
+                + "\nHotspot marked: " + (s.hotspotMarked ? "Yes (manual)" : "No")
+                + "\nCapacity estimate: " + (Double.isFinite(s.fccMah) ? ui.zero.format(s.fccMah) + " mAh" : "Unavailable")
+                + "\nEndpoint-only comparison: " + (Double.isFinite(s.endpointFccMah) ? ui.zero.format(s.endpointFccMah) + " mAh" : "Unavailable")
+                + "\nMulti-point agreement: " + (Double.isFinite(s.fitSpread) ? ui.one.format(s.fitSpread * 100) + "% spread across " + s.fitPairs + " comparisons" : "Unavailable")
+                + "\nCharging reversals: " + s.reversals
+                + "\nTime paused after progress: " + ui.formatDuration(s.pausedMs)
+                + "\nTemperature: " + (Double.isFinite(s.minTemp) && Double.isFinite(s.maxTemp) ? ui.one.format(s.minTemp) + "–" + ui.one.format(s.maxTemp) + "°C" : "Unavailable")
+                + "\nObservations: " + s.samples + " · " + s.source
+                + "\n\n" + (s.used ? "Eligible for median filtering. " : "Excluded from health estimate. ") + s.reason;
+        new AlertDialog.Builder(host).setTitle(R.string.dialog_session_title)
+                .setMessage(detail).setPositiveButton(R.string.done_label, null).show();
+    }
+
+    void releaseMemory() {
+        if (chart != null) chart.releaseMemory();
+        if (sessionList != null) sessionList.removeAllViews();
+        historySnapshot = null;
+    }
+}

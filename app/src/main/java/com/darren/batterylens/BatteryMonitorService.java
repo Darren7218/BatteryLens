@@ -134,7 +134,7 @@ public class BatteryMonitorService extends Service {
         }
     }
 
-    @android.annotation.TargetApi(31)
+    @android.annotation.SuppressLint("NewApi")
     private static boolean isFgsStartBlocked(RuntimeException e) {
         return e instanceof ForegroundServiceStartNotAllowedException;
     }

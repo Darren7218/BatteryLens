@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Home-screen widgets -->
     <string name="widget_compact_label">Compact (2×1)</string>
     <string name="widget_square_label">Status (2×2)</string>
     <string name="widget_wide_label">Wide Strip (4×1)</string>
@@ -32,6 +33,327 @@
     <string name="widget_sample_square_footer" formatted="false">Health 96% · +900 mA</string>
     <string name="widget_sample_dashboard_footer" formatted="false">Recording · 45% → 68% (+23%)</string>
 
+    <!-- App header & navigation -->
+    <string name="header_title">BatteryLens</string>
+    <string name="header_subtitle">CHARGE · OBSERVE · UNDERSTAND</string>
+    <string name="chip_live">● Live</string>
+    <string name="chip_starting">◐ Starting</string>
+    <string name="chip_paused">○ Paused</string>
+    <string name="tab_overview">Overview</string>
+    <string name="tab_trends">Trends</string>
+    <string name="tab_sessions">Sessions</string>
+    <string name="tab_settings">Settings</string>
+    <string name="dash_placeholder">—</string>
+    <string name="unavailable_label">Unavailable</string>
+    <string name="done_label">Done</string>
+    <string name="cancel_label">Cancel</string>
+    <string name="save_label">Save</string>
+
+    <!-- Overview page -->
+    <string name="eyebrow_right_now">RIGHT NOW</string>
+    <string name="status_reading_battery">Reading your battery…</string>
+    <string name="status_battery_unavailable">Battery unavailable</string>
+    <string name="status_pair_fmt">%1$s · %2$s</string>
+    <string name="tile_battery_power">Battery power</string>
+    <string name="tile_temperature">Temperature</string>
+    <string name="tile_current_signed">Current • signed</string>
+    <string name="tile_voltage">Voltage</string>
+    <string name="live_footnote">Power is measured at the battery, not the wall charger. Updates every 5 seconds while visible.</string>
+    <string name="fmt_ma">%1$s mA</string>
+    <string name="fmt_volts">%.2f V</string>
+    <string name="fmt_watts">%1$s W</string>
+    <string name="fmt_mah">%1$s mAh</string>
+    <string name="fmt_percent">%1$s%%</string>
+    <string name="fmt_temp_label">%1$s°C · %2$s</string>
+
+    <string name="eyebrow_battery_health">BATTERY HEALTH</string>
+    <string name="health_subtitle">Estimated from charge progress, including slow charging to your protection limit</string>
+    <string name="health_learning">Learning</string>
+    <string name="health_collect_begin">Collect a monitored charge session to begin.</string>
+    <string name="health_unavailable_note">Battery data unavailable on this device state.</string>
+    <string name="health_loading_sessions">Loading session history…</string>
+    <string name="health_empty_sessions">Collect a monitored charge of 30% or more.</string>
+    <string name="health_need_new_sessions">Earlier estimates are saved in Sessions. Collect new sessions for a checked result.</string>
+    <string name="health_preliminary_fmt">Preliminary capacity: %1$d of 3 eligible sessions. Health appears when readings agree.</string>
+    <string name="health_disagree_note">Charge sessions disagree. Review Sessions and collect another steady charge.</string>
+    <string name="health_checked_fmt">Median of %1$d eligible sessions. Fuel-gauge estimate, not a lab measurement.</string>
+    <string name="confidence_none">Not enough data</string>
+    <string name="confidence_collect">Collect more data</string>
+    <string name="confidence_inconsistent">Inconsistent</string>
+    <string name="tile_full_capacity">Full capacity</string>
+    <string name="tile_repeatability">Repeatability</string>
+    <string name="baseline_set_fmt">Rated baseline: %1$s mAh</string>
+    <string name="baseline_unset">Rated baseline not set · tap here to configure</string>
+
+    <string name="section_session_monitor">Session monitor</string>
+    <string name="subtitle_session_monitor">Automatic monitoring runs in the background silently and resumes after restarts.</string>
+    <string name="switch_auto_monitor">Automatic monitoring</string>
+    <string name="btn_start_manual">Start a manual session</string>
+    <string name="btn_finish_manual">Finish manual session</string>
+    <string name="btn_auto_in_progress">Automatic session in progress</string>
+    <string name="toast_monitor_blocked">Android blocked monitoring. Check app battery settings.</string>
+    <string name="toast_auto_already_recording">Automatic session is already recording</string>
+    <string name="toast_manual_started">Manual calibration started</string>
+    <string name="monitor_running_prefix">Background monitor running. </string>
+    <string name="monitor_starting_prefix">Starting background monitor… </string>
+    <string name="monitor_paused_prefix">Background monitor paused. Enable monitoring to follow future charges. </string>
+    <string name="monitor_notifs_off">Notifications are disabled in Android. </string>
+    <string name="monitor_paused_limit">Charging paused near its protection limit. The app keeps the last charging checkpoint.</string>
+    <string name="monitor_more_gain_fmt">%1$d%% more for the minimum session length.</string>
+    <string name="monitor_min_reached">Minimum length reached. Unplug when convenient.</string>
+    <string name="monitor_waiting_counter">Level rose, waiting for device charge counter to advance.</string>
+    <string name="monitor_aim_30" formatted="false">Aim for 30%+ gained below your phone\'s charge limit.</string>
+    <string name="monitor_state_sentence_fmt">%1$s%2$s%3$s</string>
+    <string name="auto_recording_source_auto">Recording automatically</string>
+    <string name="auto_recording_source_manual">Manual session</string>
+    <string name="auto_active_fmt">%1$s • %2$s%%%3$s%4$s</string>
+    <string name="auto_waiting">Waiting for a monitored charge</string>
+    <string name="auto_off">Automatic calibration is off</string>
+    <string name="auto_idle_fmt">%1$s\n%2$s</string>
+
+    <string name="section_cycles">Battery cycles</string>
+    <string name="subtitle_cycles">One full cycle represents about 100% of battery use across partial discharges.</string>
+    <string name="tile_lifetime_cycles">Lifetime • device</string>
+    <string name="tile_observed_cycles">Observed • this app</string>
+    <string name="cycle_device_unavail">Device cycle reading unavailable.</string>
+    <string name="cycle_source_fmt">Device source: %1$s%2$s</string>
+    <string name="cycle_zero_placeholder">. Zero may be a firmware placeholder.</string>
+    <string name="cycle_not_exposed">Lifetime count is not exposed to this app. Check compatibility in Settings.</string>
+    <string name="cycle_observed_explanation_fmt">%1$s\nObserved cycles count only small, continuous battery-level drops seen by BatteryLens%2$s. They exclude unmonitored time and are not the phone’s lifetime total.</string>
+    <string name="cycle_since_fmt"> since %1$s</string>
+    <string name="fmt_two_decimal">%.2f</string>
+
+    <string name="section_charging_time">Charging time</string>
+    <string name="subtitle_charging_time">Android’s estimate may be unavailable when charging is paused or limited by Battery Protection.</string>
+    <string name="charge_waiting">Waiting for charging data</string>
+    <string name="charge_unavailable_state">Battery data unavailable</string>
+    <string name="charge_unplugged">Unplugged · charging speed unavailable</string>
+    <string name="charge_stopped_limit">Charging stopped · possible protection limit, temperature control, or charger behavior</string>
+    <string name="charge_speed_unavail">Charging speed unavailable on this device</string>
+    <string name="charge_not_gaining">Battery is not gaining charge</string>
+    <string name="charge_not_gaining_load">Battery is not gaining charge · phone load exceeds input</string>
+    <string name="speed_very_slow">Very slow</string>
+    <string name="speed_normal">Normal</string>
+    <string name="speed_fast">Fast</string>
+    <string name="charge_reason_warm"> · warm battery may slow charging</string>
+    <string name="charge_reason_taper"> · charging may taper near the limit</string>
+    <string name="charge_reason_hotspot"> · hotspot marked as active</string>
+    <string name="charge_gain_fmt">%1$s battery-side gain · %2$s W (net, not charger input)%3$s</string>
+
+    <string name="section_insights">Today\'s battery insights</string>
+    <string name="subtitle_insights">Observed while BatteryLens was running. Rates need enough unplugged readings; missing time is excluded.</string>
+    <string name="tile_interactive_drain">Interactive drain</string>
+    <string name="tile_idle_drain">Idle drain</string>
+    <string name="collecting_label">Collecting</string>
+    <string name="fmt_pct_per_h">%1$s%%/h</string>
+    <string name="runtime_collecting">Runtime: collecting observations</string>
+    <string name="runtime_collecting_unplugged">Runtime: collecting unplugged observations</string>
+    <string name="runtime_unavail">Runtime: unavailable</string>
+    <string name="runtime_plugged_only">Runtime: measured while unplugged only</string>
+    <string name="runtime_forecast_fmt">Forecast time-to-empty: about %1$s · on-device model%2$s</string>
+    <string name="runtime_linear_note_fmt"> · linear avg %1$s</string>
+    <string name="runtime_observed_fmt">Observed-use runtime: about %1$s · %2$s from the last 24h</string>
+    <string name="sample_broad">broader sample</string>
+    <string name="sample_early">early estimate</string>
+    <string name="temp_collecting">Temperature history: collecting observations</string>
+    <string name="temp_unavail_history">Temperature history: unavailable</string>
+    <string name="temp_peak_fmt">peak %1$s°C</string>
+    <string name="temp_unavail">temperature unavailable</string>
+    <string name="daily_stress_fmt">Past 24h observed: %1$s · ≥35°C %2$s · ≥40°C %3$s%4$s%5$s</string>
+    <string name="unusual_idle_fmt">\nIdle drain above earlier monitored baseline (%1$s vs %2$s%%/h). Check Android\'s battery usage for app details.</string>
+    <string name="hotspot_marked_fmt">\nHotspot manually marked for %1$s</string>
     <string name="insight_forecast_degradation">Estimated aging pace: ~%1$.1f%%/yr · from temp, load &amp; charge limit</string>
     <string name="insight_forecast_degradation_projected">Estimated aging pace: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo</string>
+    <string name="insight_measured_fade_fmt">Measured capacity trend: ~%1$.1f%%/yr (%2$d eligible sessions over %3$d days)</string>
+    <string name="insight_measured_fade_projected_fmt">Measured capacity trend: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo (%3$d sessions / %4$dd)</string>
+    <string name="insight_model_degradation_secondary">Model pace: ~%1$.1f%%/yr · from temp, load &amp; charge limit</string>
+
+    <!-- Trends page -->
+    <string name="trends_title">The rhythm of your battery</string>
+    <string name="trends_subtitle">Readings collected while this app is visible or monitoring runs.</string>
+    <string name="section_live_history">Live history</string>
+    <string name="subtitle_live_history">Up to 7 days on this phone. Readings are spaced about five minutes apart; missing time stays as a gap.</string>
+    <string name="metric_level">Level %</string>
+    <string name="metric_current">Current mA</string>
+    <string name="metric_temp">Temp °C</string>
+    <string name="window_1h">1h</string>
+    <string name="window_6h">6h</string>
+    <string name="window_24h">24h</string>
+    <string name="window_7d">7d</string>
+    <string name="window_30d">30d</string>
+    <string name="window_90d">90d</string>
+    <string name="window_all">All</string>
+    <string name="trends_waiting">Waiting for readings</string>
+    <string name="trends_empty">No readings yet. Keep the app open or enable monitoring to build your chart.</string>
+    <string name="trends_temp_range_fmt">%1$s–%2$s°C</string>
+    <string name="trends_drain_fmt">%1$s percentage points/hour</string>
+    <string name="trends_summary_fmt">%1$d readings · %2$s observed\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</string>
+    <string name="section_reading_chart">Reading the chart</string>
+    <string name="subtitle_reading_chart">Positive current means energy is entering the battery; negative means it is leaving, according to Android’s API. Some firmware reports different units or signs. This app does not guess a correction.</string>
+    <string name="trends_drain_caveat">Observed drain needs at least 30 minutes and a 2-point level drop while unplugged. It excludes large jumps, charging, and monitoring gaps. It is not a prediction of remaining battery life.</string>
+    <string name="btn_export_trends">Export live readings as CSV</string>
+    <string name="btn_clear_trends">Clear live history</string>
+    <string name="dialog_clear_trends_title">Clear live history?</string>
+    <string name="dialog_clear_trends_msg">Removes the stored chart readings. Charging sessions and observed cycles are kept. New readings will continue while monitoring or the app is open.</string>
+    <string name="btn_keep">Keep</string>
+    <string name="btn_clear">Clear</string>
+    <string name="toast_clear_failed">Could not clear history. Try again.</string>
+    <string name="toast_no_trends">No live readings to export</string>
+
+    <!-- Sessions page -->
+    <string name="sessions_title">Your battery, over time</string>
+    <string name="sessions_subtitle">A longer history gives context to each estimate.</string>
+    <string name="section_capacity_trend">Capacity trend</string>
+    <string name="subtitle_capacity_trend">Only new multi-point measurements are eligible. Earlier endpoint estimates stay in the journal for comparison.</string>
+    <string name="section_charging_journal">Charging journal</string>
+    <string name="subtitle_charging_journal">Up to 60 sessions. Tap a session for its measurements and validation result.</string>
+    <string name="filter_all">All</string>
+    <string name="filter_eligible">Eligible</string>
+    <string name="filter_history">History</string>
+    <string name="sessions_none_yet">No sessions yet</string>
+    <string name="sessions_summary_fmt">%1$d saved · %2$d eligible · %3$s recorded</string>
+    <string name="sessions_empty_msg">No completed sessions yet. Enable monitoring and charge normally to start your journal.</string>
+    <string name="sessions_filter_empty">No sessions match this filter.</string>
+    <string name="sessions_headline_fmt">%1$s%% → %2$s%%  ·  %3$s</string>
+    <string name="sessions_eligible_fmt">Eligible · %1$s mAh</string>
+    <string name="sessions_history_fmt">History only · %1$s</string>
+    <string name="sessions_a11y_fmt">%1$s, %2$d percentage points gained, %3$s. Show details</string>
+    <string name="sessions_a11y_eligible">eligible</string>
+    <string name="sessions_a11y_history">history only</string>
+    <string name="btn_export_sessions">Export all sessions as CSV</string>
+    <string name="btn_clear_sessions">Clear calibration history</string>
+    <string name="dialog_clear_sessions_title">Clear calibration history?</string>
+    <string name="dialog_clear_sessions_msg">This removes saved capacity estimates and cancels the current calibration session. Observed cycles are kept.</string>
+    <string name="btn_keep_history">Keep history</string>
+    <string name="toast_no_sessions">No sessions to export yet</string>
+    <string name="dialog_session_title">Charging session</string>
+
+    <!-- Settings page -->
+    <string name="settings_title">Make it work for you</string>
+    <string name="section_bg_survival">Background monitoring &amp; restart survival</string>
+    <string name="subtitle_bg_survival">Set BatteryLens battery usage to Unrestricted and exempt it from Sleeping / Deep sleeping apps so monitoring continues reliably across screen-off charging and phone restarts.</string>
+    <string name="restart_ready">Auto-start after restart: Ready · Unrestricted battery enabled</string>
+    <string name="restart_restricted">Auto-start after restart: Battery optimization active · set Unrestricted so Android won\'t block background recording</string>
+    <string name="btn_battery_opt">Battery optimization settings</string>
+    <string name="btn_battery_opt_done">Battery optimization · Unrestricted</string>
+    <string name="btn_open_app_settings">Open Android app settings</string>
+    <string name="btn_notif_enabled">Notification settings · Enabled</string>
+    <string name="btn_notif_enable">Enable notifications</string>
+
+    <string name="section_backup">Backup &amp; restore</string>
+    <string name="subtitle_backup">Save all saved charging sessions, live readings, and calibration settings to a single file so your battery history survives reinstalling or switching phones.</string>
+    <string name="btn_export_backup">Export backup (.json)</string>
+    <string name="btn_restore_backup">Restore from backup</string>
+    <string name="dialog_restore_title">Restore backup?</string>
+    <string name="dialog_restore_msg">This replaces current saved sessions, trends, and settings with the contents of %1$s.</string>
+    <string name="btn_replace_restore">Restore</string>
+    <string name="toast_backup_exported">Backup saved</string>
+    <string name="toast_backup_failed">Could not write backup file</string>
+
+    <string name="section_widgets">Home screen widgets</string>
+    <string name="subtitle_widgets">Choose a size to add BatteryLens to your Home screen, or drag-resize a widget later.</string>
+    <string name="widget_2x1">2×1</string>
+    <string name="widget_2x2">2×2</string>
+    <string name="widget_4x1">4×1</string>
+    <string name="widget_4x2">4×2</string>
+    <string name="widget_note_compact" formatted="false">Compact (2×1) — Level %, state badge, temp, power &amp; health.</string>
+    <string name="widget_note_square">Status (2×2) — Hero level, power, temp tiles, live badge &amp; refresh.</string>
+    <string name="widget_note_wide">Wide Strip (4×1) — Single-row telemetry bar with health &amp; runtime ETA.</string>
+    <string name="widget_note_dashboard">Dashboard (4×2) — Full 4-tile card, runtime ETA &amp; active session status.</string>
+    <string name="btn_add_widget">Add selected widget</string>
+    <string name="btn_how_widget">How to add widget</string>
+    <string name="toast_widget_hint">Long-press your Home screen → Widgets → BatteryLens</string>
+
+    <string name="section_limit">Battery Protection limit</string>
+    <string name="subtitle_limit">Set the charge limit configured on your phone, or leave it on Auto. Auto recognizes common limits when Android reports charging stopped.</string>
+    <string name="limit_auto">Auto-detect</string>
+    <string name="limit_auto_learned_fmt">Auto-detect · learned %1$d%%</string>
+    <string name="limit_button_fmt">Measurement limit: %1$s</string>
+    <string name="dialog_limit_title">Measurement charge limit</string>
+    <string name="dialog_custom_limit_title">Custom protection limit</string>
+    <string name="hint_custom_limit">50–100%</string>
+    <string name="toast_custom_limit_invalid">Enter a limit between 50% and 100%</string>
+    <string name="toast_limit_saved">Charge limit saved for future sessions</string>
+
+    <string name="section_activity_context">Activity context</string>
+    <string name="subtitle_activity_context">Mark hotspot use yourself when testing its effect on drain or charging. Android does not reliably expose another app\'s hotspot state.</string>
+    <string name="switch_hotspot">I am using hotspot</string>
+
+    <string name="section_charge_care">Charge care</string>
+    <string name="subtitle_charge_care">Choose charge, temperature, and low-battery notification thresholds while monitoring runs.</string>
+    <string name="switch_alerts">Enable battery alerts</string>
+    <string name="toast_alerts_enabled">Alerts run while monitoring is enabled</string>
+    <string name="label_charge_target">Charge notification target</string>
+    <string name="label_temp_alert">Temperature alert</string>
+    <string name="label_low_reminder">Low battery reminder</string>
+    <string name="off_label">Off</string>
+    <string name="thresholds_note">Thresholds are personal reminders, not a battery safety diagnosis. Repeated alerts are suppressed until the reading recovers.</string>
+
+    <string name="section_design_capacity">Rated capacity</string>
+    <string name="subtitle_design_capacity">Enter your device\'s rated battery capacity in mAh (e.g., S24 FE uses 4565 mAh rated / 4700 mAh typical). Affects displayed health %, not measured mAh.</string>
+    <string name="hint_rated_capacity">Rated capacity in mAh</string>
+    <string name="a11y_rated_capacity">Rated battery capacity in milliamp hours</string>
+    <string name="btn_save_capacity">Save rated capacity</string>
+    <string name="toast_capacity_saved">Rated capacity saved</string>
+    <string name="toast_capacity_invalid">Enter a valid capacity in mAh</string>
+
+    <string name="section_diagnostics">Device compatibility</string>
+    <string name="subtitle_diagnostics">Checks public Android readings and ordinary-app-readable cycle files without root. A reported zero can be a firmware placeholder.</string>
+    <string name="btn_check_compat">Check compatibility</string>
+    <string name="btn_checking">Checking…</string>
+    <string name="btn_copy_diagnostics">Copy device diagnostics</string>
+    <string name="diagnostics_unavail">Battery data unavailable.</string>
+    <string name="toast_clipboard_unavail">Clipboard unavailable</string>
+    <string name="toast_diagnostics_copied">Diagnostics copied</string>
+    <string name="toast_csv_exported">CSV exported</string>
+    <string name="toast_file_write_failed">Could not write this file</string>
+
+    <string name="section_useful_estimates">Getting useful estimates</string>
+    <string name="useful_estimates_body">BatteryLens excludes long pauses at your limit and checks many points along each charge. Unstable sessions stay as history without skewing health.</string>
+    <string name="settings_footer">BatteryLens 3.4 · Offline by design\nNo ads. No analytics. Your data stays on this phone.</string>
+
+    <!-- Threshold & status labels -->
+    <string name="pct_10">10%</string>
+    <string name="pct_15">15%</string>
+    <string name="pct_20">20%</string>
+    <string name="pct_25">25%</string>
+    <string name="pct_70">70%</string>
+    <string name="pct_80">80%</string>
+    <string name="pct_85">85%</string>
+    <string name="pct_90">90%</string>
+    <string name="pct_95">95%</string>
+    <string name="pct_100">100%</string>
+    <string name="temp_38">38°C</string>
+    <string name="temp_40">40°C</string>
+    <string name="temp_42">42°C</string>
+    <string name="temp_45">45°C</string>
+
+    <string name="thermal_cool">Cool</string>
+    <string name="thermal_normal">Normal</string>
+    <string name="thermal_warm">Warm</string>
+    <string name="thermal_hot">Hot</string>
+    <string name="thermal_very_hot">Very hot</string>
+
+    <string name="status_charging">Charging</string>
+    <string name="status_discharging">Discharging</string>
+    <string name="status_full">Full</string>
+    <string name="status_paused">Charging paused</string>
+    <string name="status_unknown">Unknown</string>
+    <string name="plug_ac">AC</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">Wireless</string>
+    <string name="plug_dock">Dock</string>
+    <string name="plug_battery">Battery</string>
+    <string name="health_good">Good</string>
+    <string name="health_overheat">Overheat</string>
+    <string name="health_dead">Dead</string>
+    <string name="health_overvoltage">Over-voltage</string>
+    <string name="health_failure">Failure</string>
+    <string name="health_cold">Cold</string>
+    <string name="cap_critical">Critical</string>
+    <string name="cap_low">Low</string>
+    <string name="cap_normal">Normal</string>
+    <string name="cap_high">High</string>
+    <string name="cap_full">Full</string>
+    <string name="cap_unsupported">Unsupported</string>
 </resources>

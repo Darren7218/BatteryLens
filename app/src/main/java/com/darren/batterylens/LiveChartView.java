@@ -60,7 +60,17 @@ final class LiveChartView extends View {
         this.metric = metric;
         String name = metric == 0 ? "Battery level" : metric == 1 ? "Current" : "Temperature";
         double latest = this.points.isEmpty() ? Double.NaN : value(this.points.get(this.points.size() - 1));
-        setContentDescription(name + " chart, " + this.points.size() + " readings. Latest: "
+        double minV = Double.POSITIVE_INFINITY, maxV = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < this.points.size(); i++) {
+            double v = value(this.points.get(i));
+            if (Double.isFinite(v)) {
+                if (v < minV) minV = v;
+                if (v > maxV) maxV = v;
+            }
+        }
+        String rangePart = Double.isFinite(minV) && Double.isFinite(maxV)
+                ? ", range " + label(minV) + " to " + label(maxV) : "";
+        setContentDescription(name + " chart, " + this.points.size() + " readings" + rangePart + ". Latest: "
                 + (Double.isFinite(latest) ? label(latest) : "unavailable") + ". Gaps indicate missing observations.");
         invalidate();
     }
