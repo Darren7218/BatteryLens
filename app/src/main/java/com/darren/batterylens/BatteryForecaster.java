@@ -61,6 +61,18 @@ final class BatteryForecaster {
     private final float[] wFc1, bFc1;
     private final float[] wOut, bOut;
 
+    private final Object scratchLock = new Object();
+    private final float[][] bufXNorm;
+    private final float[][] bufC1;
+    private final float[][] bufC2;
+    private final float[] bufPoolMean;
+    private final float[] bufH;
+    private final float[] bufGi;
+    private final float[] bufGh;
+    private final float[] bufFeat;
+    private final float[] bufFc1;
+    private final float[] bufRawOut;
+
     private BatteryForecaster(
             int seqLen, int inFeatures, int convCh, int gruHidden, int fcHidden, int outDim,
             float[] mean, float[] std,
@@ -90,6 +102,16 @@ final class BatteryForecaster {
         this.bFc1 = bFc1;
         this.wOut = wOut;
         this.bOut = bOut;
+        this.bufXNorm = new float[seqLen][inFeatures];
+        this.bufC1 = new float[seqLen][convCh];
+        this.bufC2 = new float[seqLen][convCh];
+        this.bufPoolMean = new float[convCh];
+        this.bufH = new float[gruHidden];
+        this.bufGi = new float[3 * gruHidden];
+        this.bufGh = new float[3 * gruHidden];
+        this.bufFeat = new float[gruHidden + convCh + inFeatures];
+        this.bufFc1 = new float[fcHidden];
+        this.bufRawOut = new float[outDim];
     }
 
     static BatteryForecaster fromResources(Context context) {
@@ -209,6 +231,7 @@ final class BatteryForecaster {
     static Forecast forecast(Context c, List<TrendPoint> points, BatteryReadings live, float observedCycles, int chargeLimitPct) {
         SequenceInput seq = buildSequence(points, live, observedCycles, chargeLimitPct);
         if (!seq.tteValid && !seq.fadeValid) {
+            ForecastCalibrator.onForecastOnWorker(c, points, live, Double.NaN, false);
             return new Forecast(Double.NaN, Double.NaN, false, false);
         }
         BatteryForecaster model = fromResources(c);
@@ -216,7 +239,8 @@ final class BatteryForecaster {
             return new Forecast(Double.NaN, Double.NaN, false, false);
         }
         float[] pred = model.predict(seq.features);
-        return new Forecast(pred[0], pred[1], seq.tteValid, seq.fadeValid);
+        double calibratedTte = ForecastCalibrator.onForecastOnWorker(c, points, live, pred[0], seq.tteValid);
+        return new Forecast(calibratedTte, pred[1], seq.tteValid, seq.fadeValid);
     }
 
     /** Collects up to SEQ_LEN continuous unplugged points ending at or before endIndexInclusive. */
@@ -383,91 +407,90 @@ final class BatteryForecaster {
         if (rawSeq == null || rawSeq.length != seqLen) {
             throw new IllegalArgumentException("Expected sequence length " + seqLen);
         }
-        float[][] xNorm = new float[seqLen][inFeatures];
-        for (int t = 0; t < seqLen; t++) {
-            for (int f = 0; f < inFeatures; f++) {
-                float v = (rawSeq[t][f] - mean[f]) / std[f];
-                xNorm[t][f] = clamp(v, -8.0f, 8.0f);
+        synchronized (scratchLock) {
+            for (int t = 0; t < seqLen; t++) {
+                for (int f = 0; f < inFeatures; f++) {
+                    float v = (rawSeq[t][f] - mean[f]) / std[f];
+                    bufXNorm[t][f] = clamp(v, -8.0f, 8.0f);
+                }
             }
-        }
 
-        float[][] c1 = conv1dCausalRelu(xNorm, wConv1, bConv1, inFeatures, convCh);
-        float[][] c2 = conv1dCausalRelu(c1, wConv2, bConv2, convCh, convCh);
+            conv1dCausalRelu(bufXNorm, wConv1, bConv1, inFeatures, convCh, bufC1);
+            conv1dCausalRelu(bufC1, wConv2, bConv2, convCh, convCh, bufC2);
 
-        float[] poolMean = new float[convCh];
-        for (int t = 0; t < seqLen; t++) {
             for (int ch = 0; ch < convCh; ch++) {
-                poolMean[ch] += c2[t][ch];
+                bufPoolMean[ch] = 0.0f;
             }
-        }
-        for (int ch = 0; ch < convCh; ch++) {
-            poolMean[ch] /= (float) seqLen;
-        }
-
-        float[] h = new float[gruHidden];
-        float[] gi = new float[3 * gruHidden];
-        float[] gh = new float[3 * gruHidden];
-        for (int t = 0; t < seqLen; t++) {
-            float[] xt = c2[t];
-            for (int row = 0; row < 3 * gruHidden; row++) {
-                float accI = bGruIh[row];
-                int ihOff = row * convCh;
-                for (int c = 0; c < convCh; c++) {
-                    accI += wGruIh[ihOff + c] * xt[c];
+            for (int t = 0; t < seqLen; t++) {
+                for (int ch = 0; ch < convCh; ch++) {
+                    bufPoolMean[ch] += bufC2[t][ch];
                 }
-                gi[row] = accI;
-
-                float accH = bGruHh[row];
-                int hhOff = row * gruHidden;
-                for (int k = 0; k < gruHidden; k++) {
-                    accH += wGruHh[hhOff + k] * h[k];
-                }
-                gh[row] = accH;
             }
+            for (int ch = 0; ch < convCh; ch++) {
+                bufPoolMean[ch] /= (float) seqLen;
+            }
+
             for (int k = 0; k < gruHidden; k++) {
-                float r = sigmoid(gi[k] + gh[k]);
-                float z = sigmoid(gi[gruHidden + k] + gh[gruHidden + k]);
-                float nGate = (float) Math.tanh(gi[2 * gruHidden + k] + r * gh[2 * gruHidden + k]);
-                h[k] = (1.0f - z) * nGate + z * h[k];
+                bufH[k] = 0.0f;
             }
-        }
+            for (int t = 0; t < seqLen; t++) {
+                float[] xt = bufC2[t];
+                for (int row = 0; row < 3 * gruHidden; row++) {
+                    float accI = bGruIh[row];
+                    int ihOff = row * convCh;
+                    for (int c = 0; c < convCh; c++) {
+                        accI += wGruIh[ihOff + c] * xt[c];
+                    }
+                    bufGi[row] = accI;
 
-        int featDim = gruHidden + convCh + inFeatures;
-        float[] feat = new float[featDim];
-        System.arraycopy(h, 0, feat, 0, gruHidden);
-        System.arraycopy(poolMean, 0, feat, gruHidden, convCh);
-        System.arraycopy(xNorm[seqLen - 1], 0, feat, gruHidden + convCh, inFeatures);
-
-        float[] fc1 = new float[fcHidden];
-        for (int o = 0; o < fcHidden; o++) {
-            float acc = bFc1[o];
-            int rowOff = o * featDim;
-            for (int j = 0; j < featDim; j++) {
-                acc += wFc1[rowOff + j] * feat[j];
+                    float accH = bGruHh[row];
+                    int hhOff = row * gruHidden;
+                    for (int k = 0; k < gruHidden; k++) {
+                        accH += wGruHh[hhOff + k] * bufH[k];
+                    }
+                    bufGh[row] = accH;
+                }
+                for (int k = 0; k < gruHidden; k++) {
+                    float r = sigmoid(bufGi[k] + bufGh[k]);
+                    float z = sigmoid(bufGi[gruHidden + k] + bufGh[gruHidden + k]);
+                    float nGate = (float) Math.tanh(bufGi[2 * gruHidden + k] + r * bufGh[2 * gruHidden + k]);
+                    bufH[k] = (1.0f - z) * nGate + z * bufH[k];
+                }
             }
-            fc1[o] = acc > 0.0f ? acc : 0.0f;
-        }
 
-        float[] rawOut = new float[outDim];
-        for (int o = 0; o < outDim; o++) {
-            float acc = bOut[o];
-            int rowOff = o * fcHidden;
-            for (int j = 0; j < fcHidden; j++) {
-                acc += wOut[rowOff + j] * fc1[j];
+            int featDim = gruHidden + convCh + inFeatures;
+            System.arraycopy(bufH, 0, bufFeat, 0, gruHidden);
+            System.arraycopy(bufPoolMean, 0, bufFeat, gruHidden, convCh);
+            System.arraycopy(bufXNorm[seqLen - 1], 0, bufFeat, gruHidden + convCh, inFeatures);
+
+            for (int o = 0; o < fcHidden; o++) {
+                float acc = bFc1[o];
+                int rowOff = o * featDim;
+                for (int j = 0; j < featDim; j++) {
+                    acc += wFc1[rowOff + j] * bufFeat[j];
+                }
+                bufFc1[o] = acc > 0.0f ? acc : 0.0f;
             }
-            rawOut[o] = acc;
-        }
 
-        float r0 = clamp(rawOut[0], -5.0f, 6.0f);
-        float tte = clamp((float) Math.expm1(r0), 0.05f, 72.0f);
-        float r1 = rawOut[1];
-        float softplus = (float) (Math.log1p(Math.exp(-Math.abs(r1))) + Math.max(r1, 0.0f));
-        float fade = clamp(softplus, 1.0f, 30.0f);
-        return new float[]{tte, fade};
+            for (int o = 0; o < outDim; o++) {
+                float acc = bOut[o];
+                int rowOff = o * fcHidden;
+                for (int j = 0; j < fcHidden; j++) {
+                    acc += wOut[rowOff + j] * bufFc1[j];
+                }
+                bufRawOut[o] = acc;
+            }
+
+            float r0 = clamp(bufRawOut[0], -5.0f, 6.0f);
+            float tte = clamp((float) Math.expm1(r0), 0.05f, 72.0f);
+            float r1 = bufRawOut[1];
+            float softplus = (float) (Math.log1p(Math.exp(-Math.abs(r1))) + Math.max(r1, 0.0f));
+            float fade = clamp(softplus, 1.0f, 30.0f);
+            return new float[]{tte, fade};
+        }
     }
 
-    private float[][] conv1dCausalRelu(float[][] x, float[] w, float[] b, int cIn, int cOut) {
-        float[][] out = new float[seqLen][cOut];
+    private void conv1dCausalRelu(float[][] x, float[] w, float[] b, int cIn, int cOut, float[][] out) {
         int strideOut = cIn * 3;
         for (int t = 0; t < seqLen; t++) {
             for (int o = 0; o < cOut; o++) {
@@ -485,7 +508,6 @@ final class BatteryForecaster {
                 out[t][o] = acc > 0.0f ? acc : 0.0f;
             }
         }
-        return out;
     }
 
     private static float sigmoid(float v) {

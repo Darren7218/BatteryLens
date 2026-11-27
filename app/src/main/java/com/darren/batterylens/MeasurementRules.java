@@ -94,4 +94,67 @@ final class MeasurementRules {
             return n <= 100000 ? n : null;
         } catch (NumberFormatException ignored) { return null; }
     }
+
+    static final class MeasuredFade {
+        final double annualFadePct;
+        final int sessionCount;
+        final int spanDays;
+
+        MeasuredFade(double annualFadePct, int sessionCount, int spanDays) {
+            this.annualFadePct = annualFadePct;
+            this.sessionCount = sessionCount;
+            this.spanDays = spanDays;
+        }
+    }
+
+    /** Estimates real annualized capacity loss (%/yr) from >=4 eligible sessions spanning >=14 days. */
+    static MeasuredFade measuredAnnualFade(long[] endTimesMs, double[] capacitiesMah) {
+        if (endTimesMs == null || capacitiesMah == null) return null;
+        int len = Math.min(endTimesMs.length, capacitiesMah.length);
+        if (len < 4) return null;
+
+        long[] validT = new long[len];
+        double[] validC = new double[len];
+        int n = 0;
+        long minT = Long.MAX_VALUE;
+        long maxT = Long.MIN_VALUE;
+        for (int i = 0; i < len; i++) {
+            long t = endTimesMs[i];
+            double c = capacitiesMah[i];
+            if (t > 0 && Double.isFinite(c) && c >= 500.0 && c <= 20000.0) {
+                validT[n] = t;
+                validC[n] = c;
+                if (t < minT) minT = t;
+                if (t > maxT) maxT = t;
+                n++;
+            }
+        }
+        long spanMs = maxT - minT;
+        if (n < 4 || spanMs < 14L * 86_400_000L) return null;
+
+        double msPerYear = 365.25 * 86_400_000.0;
+        double sumX = 0.0, sumY = 0.0;
+        for (int i = 0; i < n; i++) {
+            sumX += (validT[i] - minT) / msPerYear;
+            sumY += validC[i];
+        }
+        double meanX = sumX / n;
+        double meanY = sumY / n;
+        if (meanY < 200.0) return null;
+
+        double num = 0.0, den = 0.0;
+        for (int i = 0; i < n; i++) {
+            double dx = ((validT[i] - minT) / msPerYear) - meanX;
+            num += dx * (validC[i] - meanY);
+            den += dx * dx;
+        }
+        if (den <= 1e-9) return null;
+
+        double slopeMahPerYear = num / den;
+        double fadePct = (-slopeMahPerYear / meanY) * 100.0;
+        if (!Double.isFinite(fadePct)) return null;
+        double clamped = fadePct < 0.0 ? 0.0 : (fadePct > 35.0 ? 35.0 : fadePct);
+        int spanDays = (int) Math.max(14L, Math.round(spanMs / 86_400_000.0));
+        return new MeasuredFade(clamped, n, spanDays);
+    }
 }

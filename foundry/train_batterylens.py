@@ -35,17 +35,21 @@ from lens_foundry_core import (
 )
 
 
-def main() -> int:
-    artifacts_dir = os.path.join(FOUNDRY_DIR, "artifacts")
-    raw_dir = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw")
-    data_dir = os.path.join(FOUNDRY_DIR, "data")
-    os.makedirs(artifacts_dir, exist_ok=True)
-    os.makedirs(raw_dir, exist_ok=True)
+def run_training(
+    data_dir: str,
+    out_bin_path: str,
+    out_artifacts_dir: str,
+    epochs: int = 50,
+    num_profiles: int = 1200,
+    skip_ablation: bool = False,
+    seed: int = 42,
+) -> Dict[str, Any]:
+    os.makedirs(out_artifacts_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(out_bin_path), exist_ok=True)
 
-    seed = 42
     set_global_seed(seed)
     ds = generate_synthetic_battery_dataset(
-        num_profiles=1200,
+        num_profiles=num_profiles,
         seqs_per_profile=18,
         seed=seed,
         extra_real_dir=data_dir,
@@ -63,7 +67,7 @@ def main() -> int:
         f"(real CSV sequences={ds['real_sequences_loaded']})"
     )
 
-    ablation_arches = ["cnn1d", "tiny_gru", "cnn1d_gru"]
+    ablation_arches = ["cnn1d_gru"] if skip_ablation else ["cnn1d", "tiny_gru", "cnn1d_gru"]
     ablation_results: Dict[str, Any] = {}
     primary_model = None
     primary_cfg = None
@@ -81,7 +85,7 @@ def main() -> int:
             gru_hidden=24,
             fc_hidden=24,
             out_dim=2,
-            epochs=50,
+            epochs=epochs,
             batch_size=128,
             lr=2.5e-3,
             weight_decay=1e-4,
@@ -113,12 +117,11 @@ def main() -> int:
 
     assert primary_model is not None and primary_cfg is not None and primary_fp32_test is not None
 
-    bin_path = os.path.join(raw_dir, "batterylens_forecaster.bin")
-    json_gz_path = os.path.join(artifacts_dir, "batterylens_forecaster.json.gz")
-    q_bundle = quantize_cnn_gru_int8(primary_model, scaler, primary_cfg, bin_path=bin_path, json_gz_path=json_gz_path)
+    json_gz_path = os.path.join(out_artifacts_dir, "batterylens_forecaster.json.gz")
+    quantize_cnn_gru_int8(primary_model, scaler, primary_cfg, bin_path=out_bin_path, json_gz_path=json_gz_path)
 
     # Round-trip reload directly from raw .bin to prove zero discrepancy on serialized bytes.
-    reloaded_bundle = load_lens_binary(bin_path)
+    reloaded_bundle = load_lens_binary(out_bin_path)
     int8_test = run_quantized_numpy(reloaded_bundle, X_test, task_type="regression_multitask")
 
     # Single-sequence CPU latency benchmark (excluding setup).
@@ -185,7 +188,7 @@ def main() -> int:
             for idx in picked[:20]
         ],
     }
-    golden_path = os.path.join(artifacts_dir, "golden_vectors.json")
+    golden_path = os.path.join(out_artifacts_dir, "golden_vectors.json")
     with open(golden_path, "w", encoding="utf-8") as f:
         json.dump(golden, f, indent=2)
 
@@ -209,7 +212,7 @@ def main() -> int:
         },
         "quantization": {
             "format": "LENS-v1-INT8",
-            "bin_path": os.path.relpath(bin_path, REPO_ROOT).replace("\\", "/"),
+            "bin_path": os.path.relpath(out_bin_path, REPO_ROOT).replace("\\", "/"),
             "json_gz_path": os.path.relpath(json_gz_path, REPO_ROOT).replace("\\", "/"),
             "artifact_bytes": reloaded_bundle["artifact_bytes"],
             "tensor_scales": {t["name"]: round(float(t["scale"]), 6) for t in reloaded_bundle["tensors"]},
@@ -217,7 +220,7 @@ def main() -> int:
         "gate_verdict": verdict,
         "primary_epoch_history": ablation_results["cnn1d_gru"]["history"],
     }
-    report_path = os.path.join(artifacts_dir, "batterylens_foundry_report.json")
+    report_path = os.path.join(out_artifacts_dir, "batterylens_foundry_report.json")
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
 
@@ -228,6 +231,15 @@ def main() -> int:
         "metrics": verdict["metrics"],
         "gates": verdict["gates"],
     }, indent=2))
+    return verdict
+
+
+def main() -> int:
+    artifacts_dir = os.path.join(FOUNDRY_DIR, "artifacts")
+    raw_dir = os.path.join(REPO_ROOT, "app", "src", "main", "res", "raw")
+    data_dir = os.path.join(FOUNDRY_DIR, "data")
+    bin_path = os.path.join(raw_dir, "batterylens_forecaster.bin")
+    verdict = run_training(data_dir=data_dir, out_bin_path=bin_path, out_artifacts_dir=artifacts_dir)
     return 0 if verdict["overall_passed"] else 1
 
 
