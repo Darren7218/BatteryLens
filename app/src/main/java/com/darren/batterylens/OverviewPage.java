@@ -177,8 +177,23 @@ final class OverviewPage {
         autoSwitch.setChecked(CalibrationStore.isAutoEnabled(host));
         updatingSwitch = false;
 
-        if (r == null) gauge.setLevel(-1, false);
-        else gauge.setLevel(r.soc, r.isPlugged(), r.status);
+        if (r == null) gauge.setLevel(-1, false, BatteryManager.BATTERY_STATUS_UNKNOWN, null);
+        else {
+            double gaugePowerW = r.batterySidePowerW();
+            double gaugeCurrMa = r.currentNowMa();
+            String gaugeBadge = null;
+            if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
+                    && Double.isFinite(gaugePowerW) && gaugePowerW > 0
+                    && (!Double.isFinite(gaugeCurrMa) || gaugeCurrMa > 0)) {
+                ChargeSpeed.Tier gaugeTier = r.chargeSpeedTier();
+                int badgeFmt = gaugeTier == ChargeSpeed.Tier.SUPER_FAST ? R.string.gauge_badge_super_fast_fmt
+                        : gaugeTier == ChargeSpeed.Tier.FAST ? R.string.gauge_badge_fast_fmt
+                        : gaugeTier == ChargeSpeed.Tier.SLOW ? R.string.gauge_badge_slow_fmt
+                        : R.string.gauge_badge_charging_fmt;
+                gaugeBadge = ui.str(badgeFmt, ui.one.format(gaugePowerW));
+            }
+            gauge.setLevel(r.soc, r.isPlugged(), r.status, gaugeBadge);
+        }
         observedValue.setText(String.format(Locale.getDefault(), ui.str(R.string.fmt_two_decimal),
                 CalibrationStore.observedCycles(host)));
         chargeStatus.setText(r == null
@@ -243,9 +258,25 @@ final class OverviewPage {
                 : ui.str(R.string.fmt_mah, ui.zero.format(selectedFcc)));
 
         double powerW = r.batterySidePowerW();
-        powerValue.setText(!Double.isNaN(powerW)
-                ? ui.str(R.string.fmt_watts, ui.one.format(powerW))
-                : ui.str(R.string.dash_placeholder));
+        ChargeSpeed.Tier speedTier = r.chargeSpeedTier();
+        if (!Double.isNaN(powerW)) {
+            boolean showTier = r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
+                    && speedTier != ChargeSpeed.Tier.NONE && speedTier != ChargeSpeed.Tier.NOT_GAINING;
+            powerValue.setText(showTier
+                    ? ui.str(R.string.fmt_watts_tier, ui.one.format(powerW), speedLabelForTier(speedTier))
+                    : ui.str(R.string.fmt_watts, ui.one.format(powerW)));
+            if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING && ChargeSpeed.isFast(speedTier)) {
+                powerValue.setTextColor(ui.accent);
+            } else if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
+                    && (speedTier == ChargeSpeed.Tier.SLOW || speedTier == ChargeSpeed.Tier.NOT_GAINING)) {
+                powerValue.setTextColor(ui.warning);
+            } else {
+                powerValue.setTextColor(ui.primary);
+            }
+        } else {
+            powerValue.setText(ui.str(R.string.dash_placeholder));
+            powerValue.setTextColor(ui.primary);
+        }
         double tempC = r.temperatureC();
         tempValue.setText(Double.isNaN(tempC)
                 ? ui.str(R.string.dash_placeholder)
@@ -281,14 +312,18 @@ final class OverviewPage {
         } else if (current <= 0) {
             chargeInfo.setText(current < 0 ? R.string.charge_not_gaining_load : R.string.charge_not_gaining);
         } else {
-            String speed = power < 2 ? ui.str(R.string.speed_very_slow)
-                    : power < 8 ? ui.str(R.string.speed_normal)
-                    : ui.str(R.string.speed_fast);
-            String reason = r.temperatureC() >= 40 ? ui.str(R.string.charge_reason_warm)
+            String speed = speedLabelForTier(r.chargeSpeedTier());
+            double negotiatedMaxW = r.negotiatedChargerMaxW();
+            String maxPart = Double.isFinite(negotiatedMaxW)
+                    ? ui.str(R.string.charge_negotiated_max_fmt, ui.zero.format(negotiatedMaxW))
+                    : "";
+            String contextPart = ChargeSpeed.isThrottledBelowNegotiated(r.soc, r.temperatureC(), power, negotiatedMaxW)
+                    ? ui.str(R.string.charge_reason_cable_check)
+                    : r.temperatureC() >= 40 ? ui.str(R.string.charge_reason_warm)
                     : r.soc >= 80 ? ui.str(R.string.charge_reason_taper)
                     : CalibrationStore.prefs(host).getBoolean("hotspot_marker", false)
                     ? ui.str(R.string.charge_reason_hotspot) : "";
-            chargeInfo.setText(ui.str(R.string.charge_gain_fmt, speed, ui.one.format(power), reason));
+            chargeInfo.setText(ui.str(R.string.charge_gain_fmt, speed, ui.one.format(power), maxPart + contextPart));
         }
 
         long now = System.currentTimeMillis();
@@ -466,6 +501,16 @@ final class OverviewPage {
             manualButton.setEnabled(true);
             manualButton.setText(R.string.btn_start_manual);
             manualButton.setAlpha(1f);
+        }
+    }
+
+    private String speedLabelForTier(ChargeSpeed.Tier tier) {
+        switch (tier) {
+            case SUPER_FAST: return ui.str(R.string.speed_super_fast);
+            case FAST: return ui.str(R.string.speed_fast);
+            case STANDARD: return ui.str(R.string.speed_standard);
+            case SLOW:
+            default: return ui.str(R.string.speed_slow);
         }
     }
 

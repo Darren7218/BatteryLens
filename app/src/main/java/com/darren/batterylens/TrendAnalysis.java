@@ -5,7 +5,7 @@ import java.util.List;
 final class TrendAnalysis {
     final long observedMs;
     final long chargingMs;
-    final double drainPerHour, chargeGainPerHour, minTemp, maxTemp, avgTemp;
+    final double drainPerHour, chargeGainPerHour, peakChargeW, minTemp, maxTemp, avgTemp;
     final int count;
 
     TrendAnalysis(List<TrendPoint> points) {
@@ -13,8 +13,12 @@ final class TrendAnalysis {
         double drop = 0, gainTotal = 0, tempSum = 0;
         int tempCount = 0;
         double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
+        double peakW = Double.NaN;
         for (int i = 0; i < points.size(); i++) {
             TrendPoint p = points.get(i);
+            if (p.plugged && Double.isFinite(p.powerW) && p.powerW > 0.0) {
+                peakW = Double.isFinite(peakW) ? Math.max(peakW, p.powerW) : p.powerW;
+            }
             if (Double.isFinite(p.temperatureC)) {
                 low = Math.min(low, p.temperatureC);
                 high = Math.max(high, p.temperatureC);
@@ -50,5 +54,6 @@ final class TrendAnalysis {
         minTemp = Double.isFinite(low) ? low : Double.NaN;
         maxTemp = Double.isFinite(high) ? high : Double.NaN;
         avgTemp = tempCount > 0 ? tempSum / tempCount : Double.NaN;
+        peakChargeW = peakW;
     }
 }

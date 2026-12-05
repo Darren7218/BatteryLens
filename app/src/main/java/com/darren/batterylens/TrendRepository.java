@@ -32,7 +32,7 @@ final class TrendRepository extends SQLiteOpenHelper {
     private SQLiteStatement insertSessionStmt;
 
     TrendRepository(Context context) {
-        super(context, "battery_trends.db", null, 2);
+        super(context, "battery_trends.db", null, 3);
         this.context = context.getApplicationContext();
         setWriteAheadLoggingEnabled(true);
     }
@@ -40,13 +40,16 @@ final class TrendRepository extends SQLiteOpenHelper {
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE readings (time INTEGER PRIMARY KEY, elapsed INTEGER NOT NULL, "
                 + "boot INTEGER NOT NULL, soc REAL, ma REAL, temp REAL, plugged INTEGER NOT NULL, "
-                + "screen INTEGER, hotspot INTEGER NOT NULL)");
+                + "screen INTEGER, hotspot INTEGER NOT NULL, power_w REAL)");
         createSessionsTable(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) {
             createSessionsTable(db);
+        }
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE readings ADD COLUMN power_w REAL");
         }
     }
 
@@ -127,8 +130,8 @@ final class TrendRepository extends SQLiteOpenHelper {
     private void insertReading(SQLiteDatabase db, TrendPoint p) {
         if (insertReadingStmt == null) {
             insertReadingStmt = db.compileStatement(
-                    "INSERT OR REPLACE INTO readings (time,elapsed,boot,soc,ma,temp,plugged,screen,hotspot) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?)");
+                    "INSERT OR REPLACE INTO readings (time,elapsed,boot,soc,ma,temp,plugged,screen,hotspot,power_w) "
+                            + "VALUES (?,?,?,?,?,?,?,?,?,?)");
         }
         insertReadingStmt.clearBindings();
         insertReadingStmt.bindLong(1, p.time);
@@ -140,6 +143,7 @@ final class TrendRepository extends SQLiteOpenHelper {
         insertReadingStmt.bindLong(7, p.plugged ? 1L : 0L);
         if (p.screenKnown) insertReadingStmt.bindLong(8, p.interactive ? 1L : 0L); else insertReadingStmt.bindNull(8);
         insertReadingStmt.bindLong(9, p.hotspotMarked ? 1L : 0L);
+        if (Double.isFinite(p.powerW)) insertReadingStmt.bindDouble(10, p.powerW); else insertReadingStmt.bindNull(10);
         insertReadingStmt.executeInsert();
     }
 
@@ -174,7 +178,7 @@ final class TrendRepository extends SQLiteOpenHelper {
     }
 
     TrendPoint latest() {
-        try (Cursor cursor = database().rawQuery("SELECT time,elapsed,boot,soc,ma,temp,plugged,screen,hotspot "
+        try (Cursor cursor = database().rawQuery("SELECT time,elapsed,boot,soc,ma,temp,plugged,screen,hotspot,power_w "
                 + "FROM readings ORDER BY time DESC LIMIT 1", null)) {
             return cursor.moveToFirst() ? fromCursor(cursor) : null;
         }
@@ -182,7 +186,7 @@ final class TrendRepository extends SQLiteOpenHelper {
 
     List<TrendPoint> points(long now, long windowMs) {
         List<TrendPoint> result = new ArrayList<>();
-        try (Cursor cursor = database().rawQuery("SELECT time,elapsed,boot,soc,ma,temp,plugged,screen,hotspot "
+        try (Cursor cursor = database().rawQuery("SELECT time,elapsed,boot,soc,ma,temp,plugged,screen,hotspot,power_w "
                 + "FROM readings WHERE time BETWEEN ? AND ? ORDER BY time ASC",
                 new String[]{Long.toString(now - windowMs), Long.toString(now)})) {
             while (cursor.moveToNext()) result.add(fromCursor(cursor));
@@ -311,6 +315,7 @@ final class TrendRepository extends SQLiteOpenHelper {
                 c.isNull(3) ? Double.NaN : c.getDouble(3),
                 c.isNull(4) ? Double.NaN : c.getDouble(4),
                 c.isNull(5) ? Double.NaN : c.getDouble(5), c.getInt(6) != 0,
-                c.getInt(7) != 0, !c.isNull(7), c.getInt(8) != 0);
+                c.getInt(7) != 0, !c.isNull(7), c.getInt(8) != 0,
+                c.isNull(9) ? Double.NaN : c.getDouble(9));
     }
 }

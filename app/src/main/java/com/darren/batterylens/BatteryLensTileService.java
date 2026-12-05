@@ -70,10 +70,24 @@ public class BatteryLensTileService extends TileService {
                 : (autoEnabled ? getString(R.string.qs_state_standby) : getString(R.string.qs_state_paused));
         if (r == null) return state;
         StringBuilder sb = new StringBuilder(state);
-        if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
-                && CalibrationStore.hasActiveFast(this)) {
-            double gain = Math.max(0.0, r.soc - CalibrationStore.activeStartSoc(this));
-            sb.append(" · +").append(Math.round(gain)).append('%');
+        if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING) {
+            double powerW = r.batterySidePowerW();
+            ChargeSpeed.Tier tier = r.chargeSpeedTier();
+            if (Double.isFinite(powerW) && powerW > 0
+                    && tier != ChargeSpeed.Tier.NONE && tier != ChargeSpeed.Tier.NOT_GAINING) {
+                sb = new StringBuilder(ChargeSpeed.shortLabel(tier))
+                        .append(" · ").append(String.format(Locale.getDefault(), "%.1f W", powerW));
+                if (CalibrationStore.hasActiveFast(this)) {
+                    double gain = Math.max(0.0, r.soc - CalibrationStore.activeStartSoc(this));
+                    sb.append(" · +").append(Math.round(gain)).append('%');
+                    return sb.toString();
+                }
+            } else if (CalibrationStore.hasActiveFast(this)) {
+                double gain = Math.max(0.0, r.soc - CalibrationStore.activeStartSoc(this));
+                sb.append(" · +").append(Math.round(gain)).append('%');
+            } else {
+                sb.append(" · ").append(getString(R.string.status_charging));
+            }
         } else if (r.isPlugged()) {
             sb.append(" · ").append(getString(R.string.status_charging));
         }

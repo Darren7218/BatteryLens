@@ -61,7 +61,8 @@ public class PowerEventReceiver extends BroadcastReceiver {
                             readings.isPlugged(),
                             interactive,
                             pm != null,
-                            hotspot));
+                            hotspot,
+                            readings.signedBatteryPowerW()));
                 }
                 BatteryWidgetUpdater.updateAllIfPinned(app, readings);
             } finally {

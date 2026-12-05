@@ -62,6 +62,11 @@
     <string name="fmt_ma">%1$s mA</string>
     <string name="fmt_volts">%.2f V</string>
     <string name="fmt_watts">%1$s W</string>
+    <string name="fmt_watts_tier">%1$s W · %2$s</string>
+    <string name="gauge_badge_super_fast_fmt">SUPER FAST · %1$s W</string>
+    <string name="gauge_badge_fast_fmt">FAST CHARGE · %1$s W</string>
+    <string name="gauge_badge_charging_fmt">CHARGING · %1$s W</string>
+    <string name="gauge_badge_slow_fmt">SLOW · %1$s W</string>
     <string name="fmt_wh">%1$s Wh</string>
     <string name="fmt_mah">%1$s mAh</string>
     <string name="fmt_percent">%1$s%%</string>
@@ -138,8 +143,13 @@
     <string name="charge_not_gaining">Battery is not gaining charge</string>
     <string name="charge_not_gaining_load">Battery is not gaining charge · phone load exceeds input</string>
     <string name="speed_very_slow">Very slow</string>
+    <string name="speed_slow">Slow</string>
     <string name="speed_normal">Normal</string>
+    <string name="speed_standard">Standard</string>
     <string name="speed_fast">Fast</string>
+    <string name="speed_super_fast">Super fast</string>
+    <string name="charge_negotiated_max_fmt"> · charger max ~%1$s W</string>
+    <string name="charge_reason_cable_check"> · slower than charger rating; check cable or screen load</string>
     <string name="charge_reason_warm"> · warm battery may slow charging</string>
     <string name="charge_reason_taper"> · charging may taper near the limit</string>
     <string name="charge_reason_hotspot"> · hotspot marked as active</string>
@@ -187,6 +197,7 @@
     <string name="metric_level">Level %</string>
     <string name="metric_current">Current mA</string>
     <string name="metric_temp">Temp °C</string>
+    <string name="metric_power">Power W</string>
     <string name="window_1h">1h</string>
     <string name="window_6h">6h</string>
     <string name="window_24h">24h</string>
@@ -204,6 +215,8 @@
     <string name="trends_temp_range_avg_fmt">%1$s–%2$s°C (avg %3$s°C)</string>
     <string name="trends_drain_fmt">%1$s percentage points/hour</string>
     <string name="trends_charging_part_fmt"> · %1$s charging</string>
+    <string name="trends_charging_peak_part_fmt"> · %1$s charging (peak %2$s W)</string>
+    <string name="trends_peak_only_part_fmt"> · peak %1$s W</string>
     <plurals name="trends_summary_plurals">
         <item quantity="one">%1$d reading · %2$s observed%6$s\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>
         <item quantity="other">%1$d readings · %2$s observed%6$s\nTemperature range: %3$s\nObserved drain: %4$s\nLatest reading: %5$s</item>

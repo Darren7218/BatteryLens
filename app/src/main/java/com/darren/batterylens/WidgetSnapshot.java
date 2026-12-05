@@ -145,8 +145,20 @@ final class WidgetSnapshot {
                 fullBadge = "PAUSED AT LIMIT";
                 stateTone = Tone.BLUE;
             } else {
-                shortBadge = "CHARGING";
-                fullBadge = plug.isEmpty() ? "CHARGING" : "CHARGING · " + plug;
+                ChargeSpeed.Tier speedTier = ChargeSpeed.classify(true, status, currentNowMa, powerW);
+                if (speedTier == ChargeSpeed.Tier.SUPER_FAST) {
+                    shortBadge = "SUPER FAST";
+                    fullBadge = plug.isEmpty() ? "SUPER FAST" : "SUPER FAST · " + plug;
+                } else if (speedTier == ChargeSpeed.Tier.FAST) {
+                    shortBadge = "FAST";
+                    fullBadge = plug.isEmpty() ? "FAST CHARGE" : "FAST · " + plug;
+                } else if (speedTier == ChargeSpeed.Tier.SLOW) {
+                    shortBadge = "SLOW";
+                    fullBadge = plug.isEmpty() ? "SLOW CHARGE" : "SLOW · " + plug;
+                } else {
+                    shortBadge = "CHARGING";
+                    fullBadge = plug.isEmpty() ? "CHARGING" : "CHARGING · " + plug;
+                }
                 stateTone = Tone.MINT;
             }
         } else {

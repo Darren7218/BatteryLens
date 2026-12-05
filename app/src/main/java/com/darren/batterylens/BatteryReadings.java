@@ -24,12 +24,15 @@ final class BatteryReadings {
     final String cycleSource;
     final int chargingStatusExtra;
     final int capacityLevelExtra;
+    final int maxChargingCurrentUa;
+    final int maxChargingVoltageUv;
 
     private BatteryReadings(double soc, int tempTenthC, int voltageMv, int health,
                             int status, int plugged, int chargeUah, int currentNowUa,
                             int currentAvgUa, long energyNwh, long chargeTimeMs,
                             int cycles, String cycleSource,
-                            int chargingStatusExtra, int capacityLevelExtra) {
+                            int chargingStatusExtra, int capacityLevelExtra,
+                            int maxChargingCurrentUa, int maxChargingVoltageUv) {
         this.soc = soc;
         this.tempTenthC = tempTenthC;
         this.voltageMv = voltageMv;
@@ -45,6 +48,8 @@ final class BatteryReadings {
         this.cycleSource = cycleSource;
         this.chargingStatusExtra = chargingStatusExtra;
         this.capacityLevelExtra = capacityLevelExtra;
+        this.maxChargingCurrentUa = maxChargingCurrentUa;
+        this.maxChargingVoltageUv = maxChargingVoltageUv;
     }
 
     static BatteryReadings read(Context context) {
@@ -94,6 +99,9 @@ final class BatteryReadings {
                     BatteryManager.BATTERY_CAPACITY_LEVEL_UNSUPPORTED);
         }
 
+        int maxCurrUa = battery.getIntExtra("max_charging_current", -1);
+        int maxVoltUv = battery.getIntExtra("max_charging_voltage", -1);
+
         // No stable public SDK contract for SoH: never infer it from a hidden numeric ID.
         if (cycles < 0 || cycles > 100000) cycles = -1;
         String cycleSource = cycles >= 0 ? "Android battery broadcast" : "Not exposed";
@@ -104,7 +112,7 @@ final class BatteryReadings {
         }
         return new BatteryReadings(soc, temp, voltage, health, status, plugged,
                 chargeUah, currentNow, currentAvg, energyNwh, chargeTimeMs, cycles, cycleSource,
-                chargingStatusExtra, capacityLevelExtra);
+                chargingStatusExtra, capacityLevelExtra, maxCurrUa, maxVoltUv);
     }
 
     private static int safeInt(BatteryManager manager, int property) {
@@ -129,9 +137,19 @@ final class BatteryReadings {
     }
 
     double batterySidePowerW() {
-        if (currentNowUa == Integer.MIN_VALUE || voltageMv == Integer.MIN_VALUE || voltageMv <= 0) {
-            return Double.NaN;
-        }
-        return Math.abs((double) currentNowUa) * voltageMv / 1_000_000_000.0;
+        double signed = signedBatteryPowerW();
+        return Double.isNaN(signed) ? Double.NaN : Math.abs(signed);
+    }
+
+    double signedBatteryPowerW() {
+        return ChargeSpeed.signedWatts(currentNowUa, voltageMv);
+    }
+
+    double negotiatedChargerMaxW() {
+        return isPlugged() ? ChargeSpeed.negotiatedWatts(maxChargingCurrentUa, maxChargingVoltageUv) : Double.NaN;
+    }
+
+    ChargeSpeed.Tier chargeSpeedTier() {
+        return ChargeSpeed.classify(isPlugged(), status, currentNowMa(), batterySidePowerW());
     }
 }

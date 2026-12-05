@@ -212,4 +212,45 @@ public class WidgetSnapshotTest {
         assertEquals("~32m to full · 96%", passive.squareFooter);
         assertEquals("~32m to full · Health 96%", passive.wideSecondary);
     }
+
+    @Test
+    public void buildFastAndSuperFastBadgesReflectLiveWatts() {
+        WidgetSnapshot fast = WidgetSnapshot.build(
+                45.0,
+                BatteryManager.BATTERY_STATUS_CHARGING,
+                BatteryManager.BATTERY_PLUGGED_AC,
+                4100.0,
+                18.4,
+                35.0,
+                true,
+                true,
+                false,
+                -1,
+                null,
+                0,
+                Double.NaN,
+                0f,
+                "Low");
+        assertEquals("FAST", fast.shortBadge);
+        assertEquals("FAST · AC", fast.fullBadge);
+
+        WidgetSnapshot superFast = WidgetSnapshot.build(
+                30.0,
+                BatteryManager.BATTERY_STATUS_CHARGING,
+                BatteryManager.BATTERY_PLUGGED_AC,
+                6000.0,
+                26.5,
+                36.0,
+                true,
+                true,
+                false,
+                -1,
+                null,
+                0,
+                Double.NaN,
+                0f,
+                "Low");
+        assertEquals("SUPER FAST", superFast.shortBadge);
+        assertEquals("SUPER FAST · AC", superFast.fullBadge);
+    }
 }

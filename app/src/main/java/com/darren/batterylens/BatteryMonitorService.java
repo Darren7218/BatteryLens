@@ -315,7 +315,7 @@ public class BatteryMonitorService extends Service {
             boolean hotspot = CalibrationStore.prefs(app).getBoolean("hotspot_marker", false);
             TrendPoint point = new TrendPoint(System.currentTimeMillis(), SystemClock.elapsedRealtime(),
                     TrendStore.bootCount(app), r.soc, r.currentNowMa(), r.temperatureC(),
-                    r.isPlugged(), interactive, screenKnown, hotspot);
+                    r.isPlugged(), interactive, screenKnown, hotspot, r.signedBatteryPowerW());
             TrendStore.observeOnWorker(app, point);
             TrendStore.maybeRefreshForecastOnWorker(app, r, false);
 
@@ -441,17 +441,30 @@ public class BatteryMonitorService extends Service {
         if (r == null) return app.getString(R.string.notif_waiting_readings);
         boolean active = CalibrationStore.hasActiveFast(app);
         double delta = active ? Math.max(0.0, r.soc - CalibrationStore.activeStartSoc(app)) : Double.NaN;
-        return formatDetailText(r.soc, r.status, r.isPlugged(), r.temperatureC(), active, delta);
+        return formatDetailText(r.soc, r.status, r.isPlugged(), r.temperatureC(),
+                active, delta, r.batterySidePowerW(), r.currentNowMa());
     }
 
     static String formatDetailText(double soc, int status, boolean plugged, double tempC, boolean active, double deltaSoc) {
+        return formatDetailText(soc, status, plugged, tempC, active, deltaSoc, Double.NaN, Double.NaN);
+    }
+
+    static String formatDetailText(
+            double soc, int status, boolean plugged, double tempC,
+            boolean active, double deltaSoc, double powerW, double currentNowMa) {
+        ChargeSpeed.Tier speedTier = ChargeSpeed.classify(plugged, status, currentNowMa, powerW);
         String state = !plugged ? "Watching for next charge"
                 : status == BatteryManager.BATTERY_STATUS_FULL ? "Full"
                 : status == BatteryManager.BATTERY_STATUS_NOT_CHARGING ? "Paused at limit"
-                : "Charging";
+                : ChargeSpeed.notificationState(speedTier);
         StringBuilder sb = new StringBuilder();
         if (MeasurementRules.validSoc(soc)) sb.append(Math.round(soc)).append("% • ");
         sb.append(state);
+        if (plugged && status == BatteryManager.BATTERY_STATUS_CHARGING
+                && Double.isFinite(powerW) && powerW > 0
+                && (!Double.isFinite(currentNowMa) || currentNowMa > 0)) {
+            sb.append(" • ").append(String.format(java.util.Locale.US, "%.1f W", powerW));
+        }
         if (active && Double.isFinite(deltaSoc)) {
             sb.append(" • +").append(Math.max(0L, Math.round(deltaSoc))).append("%");
         }

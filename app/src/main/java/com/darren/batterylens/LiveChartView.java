@@ -24,6 +24,7 @@ final class LiveChartView extends View {
     private final int socColor;
     private final int currentColor;
     private final int tempColor;
+    private final int powerColor;
     private final int pillFillColor;
     private final int pillStrokeColor;
     private final int pillTextColor;
@@ -61,6 +62,7 @@ final class LiveChartView extends View {
         socColor = light ? Color.rgb(11, 138, 114) : Color.rgb(109, 235, 209);
         currentColor = light ? Color.rgb(13, 110, 194) : Color.rgb(103, 192, 255);
         tempColor = light ? Color.rgb(184, 107, 0) : Color.rgb(255, 196, 92);
+        powerColor = light ? Color.rgb(124, 58, 237) : Color.rgb(186, 156, 255);
         pillFillColor = light ? Color.rgb(255, 255, 255) : Color.rgb(13, 27, 34);
         pillStrokeColor = light ? Color.rgb(158, 197, 206) : Color.rgb(52, 92, 102);
         pillTextColor = light ? Color.rgb(15, 32, 39) : Color.rgb(244, 247, 252);
@@ -116,7 +118,7 @@ final class LiveChartView extends View {
         int n = this.points.size();
         this.pointTimes = new long[n];
         this.pointValid = new boolean[n];
-        String name = metric == 0 ? "Battery level" : metric == 1 ? "Current" : "Temperature";
+        String name = metric == 0 ? "Battery level" : metric == 1 ? "Current" : metric == 2 ? "Temperature" : "Power";
         double latest = this.points.isEmpty() ? Double.NaN : value(this.points.get(n - 1));
         double minV = Double.POSITIVE_INFINITY, maxV = Double.NEGATIVE_INFINITY;
         for (int i = 0; i < n; i++) {
@@ -181,15 +183,18 @@ final class LiveChartView extends View {
 
     private double value(TrendPoint p) {
         return metric == 0 ? (MeasurementRules.validSoc(p.soc) ? p.soc : Double.NaN)
-                : metric == 1 ? p.currentMa : p.temperatureC;
+                : metric == 1 ? p.currentMa
+                : metric == 2 ? p.temperatureC : p.powerW;
     }
 
     private String label(double n) {
+        if (metric == 3) return String.format(Locale.getDefault(), "%.1f W", n);
         return String.format(Locale.getDefault(), metric == 2 ? "%.1f°" : "%.0f", n)
                 + (metric == 0 ? "%" : metric == 1 ? " mA" : "C");
     }
 
     private String axisLabel(double n) {
+        if (metric == 3) return String.format(Locale.getDefault(), "%.1f", n);
         return String.format(Locale.getDefault(), metric == 2 ? "%.1f°" : "%.0f", n) + (metric == 0 ? "%" : "");
     }
 
@@ -241,10 +246,11 @@ final class LiveChartView extends View {
             c.drawText(axisLabel(max - (max - min) * i / 2), left - dp(7), y + dp(4), paint);
         }
 
-        float baselineY = (metric == 1 && min < 0 && max > 0)
+        boolean showZeroLine = (metric == 1 || metric == 3) && min < 0 && max > 0;
+        float baselineY = showZeroLine
                 ? bottom - (float) ((0.0 - min) / (max - min)) * (bottom - top)
                 : bottom;
-        if (metric == 1 && min < 0 && max > 0) {
+        if (showZeroLine) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setColor(Color.argb(95, Color.red(textColor), Color.green(textColor), Color.blue(textColor)));
             c.drawLine(left, baselineY, right, baselineY, paint);
@@ -283,7 +289,8 @@ final class LiveChartView extends View {
             if (endX > bandStartX) c.drawRect(bandStartX, top, endX, bottom, chargeBandPaint);
         }
 
-        int seriesColor = metric == 2 ? tempColor : metric == 1 ? currentColor : socColor;
+        int seriesColor = metric == 3 ? powerColor
+                : metric == 2 ? tempColor : metric == 1 ? currentColor : socColor;
         if (shaderColor != seriesColor || shaderBottom != bottom) {
             shaderColor = seriesColor;
             shaderBottom = bottom;

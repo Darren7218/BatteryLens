@@ -33,6 +33,7 @@ final class BatteryGaugeView extends View {
     private double level = -1;
     private boolean plugged;
     private int status = BatteryManager.BATTERY_STATUS_UNKNOWN;
+    private String badgeOverride;
 
     BatteryGaugeView(Context c) {
         super(c);
@@ -68,14 +69,20 @@ final class BatteryGaugeView extends View {
     }
 
     void setLevel(double level, boolean plugged) {
-        setLevel(level, plugged, plugged ? BatteryManager.BATTERY_STATUS_CHARGING : BatteryManager.BATTERY_STATUS_DISCHARGING);
+        setLevel(level, plugged, plugged ? BatteryManager.BATTERY_STATUS_CHARGING : BatteryManager.BATTERY_STATUS_DISCHARGING, null);
     }
 
     void setLevel(double level, boolean plugged, int status) {
-        if (this.level == level && this.plugged == plugged && this.status == status) return;
+        setLevel(level, plugged, status, null);
+    }
+
+    void setLevel(double level, boolean plugged, int status, String badgeOverride) {
+        boolean sameBadge = this.badgeOverride == null ? badgeOverride == null : this.badgeOverride.equals(badgeOverride);
+        if (this.level == level && this.plugged == plugged && this.status == status && sameBadge) return;
         this.level = level;
         this.plugged = plugged;
         this.status = status;
+        this.badgeOverride = badgeOverride;
         String stateText = badgeText();
         setContentDescription(MeasurementRules.validSoc(level)
                 ? "Battery " + Math.round(level) + " percent, " + stateText.toLowerCase(java.util.Locale.US)
@@ -96,6 +103,7 @@ final class BatteryGaugeView extends View {
 
     private String badgeText() {
         if (!MeasurementRules.validSoc(level)) return "UNAVAILABLE";
+        if (badgeOverride != null && !badgeOverride.isEmpty()) return badgeOverride;
         if (plugged) {
             if (status == BatteryManager.BATTERY_STATUS_FULL) return "FULL";
             if (status == BatteryManager.BATTERY_STATUS_NOT_CHARGING) return "PAUSED AT LIMIT";

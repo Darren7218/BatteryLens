@@ -9,7 +9,14 @@ public class CsvExportsTest {
         String csv = CsvExports.trends(Collections.singletonList(
                 new TrendPoint(1234, 123, 1, -1, Double.NaN, Double.NaN, false)));
         assertTrue(csv.startsWith("time_utc_ms,"));
-        assertTrue(csv.contains("\n1234,123,1,,,,false,,false\n"));
+        assertTrue(csv.contains(",power_w\n"));
+        assertTrue(csv.contains("\n1234,123,1,,,,false,,false,\n"));
+    }
+
+    @Test public void finiteSignedPowerIsExportedToTrendsCsv() {
+        String csv = CsvExports.trends(Collections.singletonList(
+                new TrendPoint(1234, 123, 1, 50.0, 4000.0, 33.0, true, true, true, false, 18.2)));
+        assertTrue(csv.contains(",18.2\n"));
     }
 
     @Test public void rejectedSessionReasonIsEscapedAndRetained() {

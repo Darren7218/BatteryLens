@@ -85,6 +85,10 @@ public class BatteryMonitorServicePolicyTest {
                 BatteryMonitorService.formatDetailText(100.0, BatteryManager.BATTERY_STATUS_FULL, true, Double.NaN, false, 0));
         assertEquals("Watching for next charge",
                 BatteryMonitorService.formatDetailText(-1, BatteryManager.BATTERY_STATUS_DISCHARGING, false, Double.NaN, false, 0));
+        assertEquals("54% • Fast charge • 18.4 W • +18% • 33.0°C",
+                BatteryMonitorService.formatDetailText(54.2, BatteryManager.BATTERY_STATUS_CHARGING, true, 33.0, true, 18.4, 18.4, 4100.0));
+        assertEquals("28% • Super fast • 26.2 W • 34.5°C",
+                BatteryMonitorService.formatDetailText(28.0, BatteryManager.BATTERY_STATUS_CHARGING, true, 34.5, false, 0, 26.2, 5900.0));
     }
 
     @Test

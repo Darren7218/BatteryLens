@@ -7,12 +7,13 @@ final class CsvExports {
     private CsvExports() { }
 
     static String trends(List<TrendPoint> points) {
-        StringBuilder csv = new StringBuilder("time_utc_ms,elapsed_ms,boot,level_percent,current_ma,temperature_c,plugged,interactive,hotspot_marked\n");
+        StringBuilder csv = new StringBuilder("time_utc_ms,elapsed_ms,boot,level_percent,current_ma,temperature_c,plugged,interactive,hotspot_marked,power_w\n");
         for (TrendPoint p : points) csv.append(p.time).append(',').append(p.elapsed).append(',').append(p.boot).append(',')
                 .append(MeasurementRules.validSoc(p.soc) ? p.soc : "").append(',')
                 .append(Double.isFinite(p.currentMa) ? p.currentMa : "").append(',')
                 .append(Double.isFinite(p.temperatureC) ? p.temperatureC : "").append(',').append(p.plugged).append(',')
-                .append(p.screenKnown ? p.interactive : "").append(',').append(p.hotspotMarked).append('\n');
+                .append(p.screenKnown ? p.interactive : "").append(',').append(p.hotspotMarked).append(',')
+                .append(Double.isFinite(p.powerW) ? p.powerW : "").append('\n');
         return csv.toString();
     }
 

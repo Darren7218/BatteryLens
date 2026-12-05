@@ -71,4 +71,18 @@ public class TrendAnalysisTest {
         assertEquals(20 * 60_000L, stats.chargingMs);
         assertEquals(30.0, stats.chargeGainPerHour, 0.01);
     }
+
+    @Test public void signedPowerRoundTripsJsonAndComputesPeakChargeW() {
+        TrendPoint src = new TrendPoint(1_000_000L, 60_000L, 1, 55.0, 4100.0, 34.0,
+                true, true, true, false, 18.45);
+        TrendPoint restored = TrendPoint.fromJson(src.toJson());
+        assertEquals(18.45, restored.powerW, 0.001);
+
+        TrendPoint peak = new TrendPoint(1_060_000L, 120_000L, 1, 58.0, 5000.0, 34.5,
+                true, true, true, false, 22.1);
+        TrendPoint unpluggedSpike = new TrendPoint(1_120_000L, 180_000L, 1, 57.0, -500.0, 34.5,
+                false, true, true, false, -2.0);
+        TrendAnalysis stats = new TrendAnalysis(Arrays.asList(restored, peak, unpluggedSpike));
+        assertEquals(22.1, stats.peakChargeW, 0.001);
+    }
 }

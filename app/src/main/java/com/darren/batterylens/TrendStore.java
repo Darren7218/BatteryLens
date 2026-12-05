@@ -72,7 +72,7 @@ final class TrendStore {
         long now = System.currentTimeMillis();
         int boot = bootCount(app);
         TrendPoint point = new TrendPoint(now, elapsed, boot, r.soc, r.currentNowMa(),
-                r.temperatureC(), plugged, interactive, screenKnown, hotspot);
+                r.temperatureC(), plugged, interactive, screenKnown, hotspot, r.signedBatteryPowerW());
         AppWorker.execute(() -> observeOnWorker(app, point));
     }
 

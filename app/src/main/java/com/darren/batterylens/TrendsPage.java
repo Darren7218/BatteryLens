@@ -36,7 +36,7 @@ final class TrendsPage {
         LinearLayout plot = ui.section(root, R.string.section_live_history, R.string.subtitle_live_history);
 
         LinearLayout metricBar = ui.segmentedBar(
-                new int[]{R.string.metric_level, R.string.metric_current, R.string.metric_temp},
+                new int[]{R.string.metric_level, R.string.metric_current, R.string.metric_temp, R.string.metric_power},
                 trendMetric, index -> {
                     trendMetric = index;
                     refresh();
@@ -125,8 +125,13 @@ final class TrendsPage {
                 ? ui.str(R.string.trends_drain_fmt, ui.one.format(stats.drainPerHour))
                 : ui.str(R.string.runtime_collecting_unplugged);
         String chargingPart = stats.chargingMs >= 60_000L
-                ? ui.str(R.string.trends_charging_part_fmt, ui.formatDuration(stats.chargingMs))
-                : "";
+                ? (Double.isFinite(stats.peakChargeW)
+                        ? ui.str(R.string.trends_charging_peak_part_fmt,
+                                ui.formatDuration(stats.chargingMs), ui.one.format(stats.peakChargeW))
+                        : ui.str(R.string.trends_charging_part_fmt, ui.formatDuration(stats.chargingMs)))
+                : (Double.isFinite(stats.peakChargeW)
+                        ? ui.str(R.string.trends_peak_only_part_fmt, ui.one.format(stats.peakChargeW))
+                        : "");
         trendSummary.setText(ui.plurals(R.plurals.trends_summary_plurals, stats.count,
                 stats.count, ui.formatDuration(stats.observedMs), tempRange, drainText,
                 ui.formatShortDate(points.get(points.size() - 1).time), chargingPart));

@@ -372,6 +372,12 @@ final class SettingsPage {
         raw.append("Current now        ").append(r.currentNowUa == Integer.MIN_VALUE ? "Unsupported" : ui.one.format(r.currentNowUa / 1000.0) + " mA").append('\n');
         raw.append("Average current    ").append(r.currentAvgUa == Integer.MIN_VALUE ? "Unsupported" : ui.one.format(r.currentAvgUa / 1000.0) + " mA").append('\n');
         raw.append("Battery-side power ").append(Double.isNaN(powerW) ? "Unsupported" : ui.one.format(powerW) + " W").append('\n');
+        ChargeSpeed.Tier speedTier = r.chargeSpeedTier();
+        raw.append("Charging speed     ").append(r.isPlugged() && speedTier != ChargeSpeed.Tier.NONE
+                ? ChargeSpeed.shortLabel(speedTier) : ui.str(R.string.dash_placeholder)).append('\n');
+        double negotiatedMaxW = r.negotiatedChargerMaxW();
+        raw.append("Negotiated max     ").append(Double.isFinite(negotiatedMaxW)
+                ? ui.one.format(negotiatedMaxW) + " W" : "Not exposed").append('\n');
         raw.append("Energy counter     ").append(r.energyNwh == Long.MIN_VALUE ? "Unsupported" : ui.one.format(r.energyNwh / 1_000_000.0) + " mWh").append('\n');
         raw.append("Cycle count        ").append(r.cycles >= 0 ? r.cycles : "Unsupported").append('\n');
         if (Build.VERSION.SDK_INT >= 34) {
