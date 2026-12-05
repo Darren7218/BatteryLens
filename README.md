@@ -2,7 +2,11 @@
 
 An offline Android battery monitor with transparent capacity estimates, device compatibility diagnostics, and a lightweight native UI. Supports Android 7.0+ (API 24–37, targeting Android 17); includes a Galaxy S24 FE rated-capacity preset.
 
+- **Latest Release APK (`v3.4`):** [GitHub Releases](https://github.com/Darren7218/BatteryLens/releases)
+
 ## New in 3.4
+
+- Added `ChargeSpeed` tracking, widget charge ETA, chart charging bands, charger stats, and launcher app shortcuts.
 
 - Moved seven-day trend readings and 60-session calibration history into a WAL-enabled, indexed SQLite database (`battery_trends.db` v2, importing legacy `live_trends_v1` and `calibration_sessions_v2` / `calibrations` once on upgrade). Separated hot runtime counters (`battery_runtime`) from cold settings (`battery_lens`), and consolidated background work onto one serial `AppWorker`.
 - Split the pure sampling decision (`TrendSamplingPolicy`), trend/session persistence (`TrendRepository`), and robust charge fitting (`CapacityEstimator`) into focused classes. Session history is cached in memory and cleared on UI trim/background; chart and insight calculations run only when readings change or their window expires.
