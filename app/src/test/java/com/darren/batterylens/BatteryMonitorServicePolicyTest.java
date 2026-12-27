@@ -73,6 +73,7 @@ public class BatteryMonitorServicePolicyTest {
         assertEquals(60_000L, BatteryMonitorService.nextTickIntervalMs(true, false));
         assertEquals(TrendSamplingPolicy.SAMPLE_MS, BatteryMonitorService.nextTickIntervalMs(false, true));
         assertEquals(-1L, BatteryMonitorService.nextTickIntervalMs(false, false));
+        assertEquals(180_000L, BatteryMonitorService.nextTickIntervalMs(true, true, true));
     }
 
     @Test
@@ -89,6 +90,8 @@ public class BatteryMonitorServicePolicyTest {
                 BatteryMonitorService.formatDetailText(54.2, BatteryManager.BATTERY_STATUS_CHARGING, true, 33.0, true, 18.4, 18.4, 4100.0));
         assertEquals("28% • Super fast • 26.2 W • 34.5°C",
                 BatteryMonitorService.formatDetailText(28.0, BatteryManager.BATTERY_STATUS_CHARGING, true, 34.5, false, 0, 26.2, 5900.0));
+        assertEquals("52% • Bypass charging • 34.2°C",
+                BatteryMonitorService.formatDetailText(52.0, BatteryManager.BATTERY_STATUS_NOT_CHARGING, true, 34.2, false, 0, 0.0, 0.0, true));
     }
 
     @Test

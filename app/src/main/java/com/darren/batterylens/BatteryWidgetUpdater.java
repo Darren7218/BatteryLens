@@ -175,6 +175,7 @@ final class BatteryWidgetUpdater {
                 } catch (RuntimeException ignored) { }
             }
         }
+        if (updatedAny) SelfMetrics.recordWidgetUpdate(app);
         if (onlyProvider == null) {
             pinnedState = updatedAny ? 2 : (hasAnyWidgetsDirect(app, mgr) ? 2 : 1);
             if (updatedAny) lastAutoSignature = snap.signature;
@@ -237,10 +238,12 @@ final class BatteryWidgetUpdater {
         float design = CalibrationStore.designCapacity(app);
         double forecastTte = ForecastCalibrator.recentForecastTteHours(app, soc, plugged != 0);
         long chargeTimeMs = r != null ? r.chargeTimeMs : -1L;
+        boolean bypassActive = CalibrationStore.isBypassActive(app, r);
+        long bypass24hMs = TrendStore.cachedBypass24hMs();
 
         return WidgetSnapshot.build(soc, status, plugged, currentMa, powerW, tempC,
                 running, autoEnabled, activeSession, activeStart, fcc, used, mad, design, conf,
-                forecastTte, chargeTimeMs);
+                forecastTte, chargeTimeMs, bypassActive, bypass24hMs);
     }
 
     private static RemoteViews buildRemoteViews(

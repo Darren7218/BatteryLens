@@ -32,6 +32,7 @@ public class BatteryMonitorService extends Service {
     private static final int NOTIF_MONITOR = 100;
     private static final int NOTIF_RESUME = 104;
     private static final long PLUGGED_TICK_MS = 60_000L;
+    private static final long BYPASS_TICK_MS = 180_000L;
     private static final long SCREEN_ON_TICK_MS = TrendSamplingPolicy.SAMPLE_MS;
     private static final long DEBOUNCE_MS = 55_000L;
 
@@ -63,6 +64,10 @@ public class BatteryMonitorService extends Service {
     private String lastNotificationDetail = "";
 
     private long lastSampleElapsed;
+    private long pluggedSinceElapsed;
+    private boolean prevPluggedState;
+    private boolean prevBypassActive;
+    private long bypassStartedMs;
     private int lastLevel = Integer.MIN_VALUE;
     private int lastStatus = Integer.MIN_VALUE;
     private int lastPlugged = Integer.MIN_VALUE;
@@ -201,6 +206,7 @@ public class BatteryMonitorService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        CrashLogger.install(this);
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         ensureChannels(this, manager);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
@@ -309,23 +315,28 @@ public class BatteryMonitorService extends Service {
         final boolean interactive = interactiveState;
 
         AppWorker.execute(() -> {
+            long cpuStart = SystemClock.currentThreadTimeMillis();
             BatteryReadings r = BatteryReadings.read(app, stickyIntent);
             if (r == null) return;
             CalibrationStore.observeOnWorker(app, r);
             boolean hotspot = CalibrationStore.prefs(app).getBoolean("hotspot_marker", false);
+            boolean bypassNow = CalibrationStore.isBypassActive(app, r);
             TrendPoint point = new TrendPoint(System.currentTimeMillis(), SystemClock.elapsedRealtime(),
                     TrendStore.bootCount(app), r.soc, r.currentNowMa(), r.temperatureC(),
-                    r.isPlugged(), interactive, screenKnown, hotspot, r.signedBatteryPowerW());
+                    r.isPlugged(), interactive, screenKnown, hotspot,
+                    r.signedBatteryPowerW(), r.voltageMv, bypassNow);
             TrendStore.observeOnWorker(app, point);
             TrendStore.maybeRefreshForecastOnWorker(app, r, false);
+            long cpuDelta = Math.max(0L, SystemClock.currentThreadTimeMillis() - cpuStart);
+            SelfMetrics.recordSample(app, cpuDelta);
 
             String detail = formatDetail(app, r);
             boolean hasActive = CalibrationStore.hasActiveFast(app);
-            AppWorker.postMain(() -> applySampleOnMain(r, detail, hasActive));
+            AppWorker.postMain(() -> applySampleOnMain(r, detail, hasActive, bypassNow));
         });
     }
 
-    private void applySampleOnMain(BatteryReadings r, String detail, boolean hasActive) {
+    private void applySampleOnMain(BatteryReadings r, String detail, boolean hasActive, boolean bypassNow) {
         if (!running) return;
         if (!CalibrationStore.isAutoEnabled(this) && !hasActive) {
             selfStopping = true;
@@ -333,6 +344,15 @@ public class BatteryMonitorService extends Service {
             notifyUiChanged();
             return;
         }
+        SelfMetrics.recordWakeup(this);
+        long nowElapsed = SystemClock.elapsedRealtime();
+        if (r.isPlugged()) {
+            if (!prevPluggedState || pluggedSinceElapsed <= 0L) pluggedSinceElapsed = nowElapsed;
+        } else {
+            pluggedSinceElapsed = 0L;
+        }
+        prevPluggedState = r.isPlugged();
+
         lastLevel = MeasurementRules.validSoc(r.soc) ? (int) Math.round(r.soc) : Integer.MIN_VALUE;
         lastStatus = r.status;
         lastPlugged = r.plugged;
@@ -344,12 +364,13 @@ public class BatteryMonitorService extends Service {
             if (shouldPostMonitorNotification(enabled, detail, lastNotificationDetail)) {
                 lastNotificationDetail = detail;
                 manager.notify(NOTIF_MONITOR, notification(detail));
+                SelfMetrics.recordNotificationUpdate(this);
             } else if (!enabled) {
                 lastNotificationDetail = "";
             }
         }
-        evaluateAndPostAlerts(r, manager);
-        rescheduleAdaptiveTick(r.isPlugged() || hasActive, interactiveState);
+        evaluateAndPostAlerts(r, manager, bypassNow, nowElapsed);
+        rescheduleAdaptiveTick(r.isPlugged() || hasActive, interactiveState, bypassNow);
         notifyUiChanged();
         BatteryWidgetUpdater.updateAllIfPinned(this, r);
     }
@@ -374,18 +395,24 @@ public class BatteryMonitorService extends Service {
 
     /** Chooses adaptive foreground polling cadence based on plug, session, and interactive state. */
     static long nextTickIntervalMs(boolean chargingOrActive, boolean screenOn) {
+        return nextTickIntervalMs(chargingOrActive, screenOn, false);
+    }
+
+    /** Relaxes polling to 3 min during bypass charging to reduce heat/CPU while gaming. */
+    static long nextTickIntervalMs(boolean chargingOrActive, boolean screenOn, boolean bypassActive) {
+        if (bypassActive) return BYPASS_TICK_MS;
         return chargingOrActive ? PLUGGED_TICK_MS : (screenOn ? SCREEN_ON_TICK_MS : -1L);
     }
 
-    private void rescheduleAdaptiveTick(boolean chargingOrActive, boolean screenOn) {
-        long targetMs = nextTickIntervalMs(chargingOrActive, screenOn);
+    private void rescheduleAdaptiveTick(boolean chargingOrActive, boolean screenOn, boolean bypassActive) {
+        long targetMs = nextTickIntervalMs(chargingOrActive, screenOn, bypassActive);
         if (targetMs <= 0 && currentTickMs <= 0) return;
         currentTickMs = targetMs;
         handler.removeCallbacks(tick);
         if (targetMs > 0) handler.postDelayed(tick, targetMs);
     }
 
-    private void evaluateAndPostAlerts(BatteryReadings r, NotificationManager manager) {
+    private void evaluateAndPostAlerts(BatteryReadings r, NotificationManager manager, boolean bypassNow, long nowElapsed) {
         if (manager == null) return;
         SharedPreferences prefs = CalibrationStore.prefs(this);
         SharedPreferences rt = CalibrationStore.runtimePrefs(this);
@@ -405,7 +432,6 @@ public class BatteryMonitorService extends Service {
         boolean prevHeat = alertRules.heatSent;
         boolean prevLow = alertRules.lowSent;
 
-        int events = 0;
         boolean notificationsAllowed = enabled && manager.areNotificationsEnabled();
         if (notificationsAllowed && Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = manager.getNotificationChannel(ALERTS);
@@ -413,19 +439,86 @@ public class BatteryMonitorService extends Service {
                 notificationsAllowed = false;
             }
         }
+
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int hour = cal.get(java.util.Calendar.HOUR_OF_DAY);
+        int minOfDay = hour * 60 + cal.get(java.util.Calendar.MINUTE);
+        int dayOfYear = cal.get(java.util.Calendar.DAY_OF_YEAR);
+        boolean quiet = AlertRules.isQuietHour(minOfDay, AppSettings.quietHoursEnabled(this),
+                AppSettings.quietStartMin(this), AppSettings.quietEndMin(this));
+
+        if (bypassNow != prevBypassActive) {
+            long nowWall = System.currentTimeMillis();
+            if (bypassNow) {
+                bypassStartedMs = nowWall;
+                if (notificationsAllowed && !quiet && AppSettings.bypassNotifyEnabled(this)) {
+                    postLoggedAlert(manager, 106, "bypass",
+                            getString(R.string.alert_bypass_start_title),
+                            getString(R.string.alert_bypass_start_msg));
+                }
+            } else if (bypassStartedMs > 0L) {
+                long durMin = Math.max(1L, (nowWall - bypassStartedMs) / 60_000L);
+                bypassStartedMs = 0L;
+                if (notificationsAllowed && !quiet && AppSettings.bypassNotifyEnabled(this) && durMin >= 2L) {
+                    postLoggedAlert(manager, 106, "bypass",
+                            getString(R.string.alert_bypass_stop_title),
+                            getString(R.string.alert_bypass_stop_msg_fmt, durMin));
+                }
+            }
+            prevBypassActive = bypassNow;
+        }
+
         if (notificationsAllowed) {
-            events = alertRules.evaluate(r.soc, r.temperatureC(), r.isPlugged(), target, heat, low);
-            if ((events & 1) != 0) {
-                alert(manager, 101, getString(R.string.alert_target_title),
+            int events = alertRules.evaluate(r.soc, r.temperatureC(), r.isPlugged(), target, heat, low);
+            if (!quiet && (events & AlertRules.EVENT_TARGET) != 0) {
+                postLoggedAlert(manager, 101, "target", getString(R.string.alert_target_title),
                         getString(R.string.alert_target_msg_fmt, Math.round(r.soc)));
             }
-            if ((events & 2) != 0) {
-                alert(manager, 102, getString(R.string.alert_heat_title),
+            // Thermal safety alerts bypass quiet hours.
+            if ((events & AlertRules.EVENT_HEAT) != 0) {
+                postLoggedAlert(manager, 102, "heat", getString(R.string.alert_heat_title),
                         getString(R.string.alert_heat_msg_fmt, Math.round(r.temperatureC()), heat));
             }
-            if ((events & 4) != 0) {
-                alert(manager, 103, getString(R.string.alert_low_title),
+            if (!quiet && (events & AlertRules.EVENT_LOW) != 0) {
+                postLoggedAlert(manager, 103, "low", getString(R.string.alert_low_title),
                         getString(R.string.alert_low_msg_fmt, Math.round(r.soc)));
+            }
+
+            long pluggedDurMs = (r.isPlugged() && pluggedSinceElapsed > 0L && nowElapsed >= pluggedSinceElapsed)
+                    ? nowElapsed - pluggedSinceElapsed : 0L;
+            int extEvents = alertRules.evaluateExtended(
+                    r.soc, r.temperatureC(), r.isPlugged(), interactiveState, bypassNow,
+                    r.batterySidePowerW(), r.negotiatedChargerMaxW(), pluggedDurMs,
+                    hour, minOfDay, dayOfYear,
+                    AppSettings.overnightAlertEnabled(this),
+                    AppSettings.throttleAlertEnabled(this),
+                    AppSettings.gamingHeatTarget(this),
+                    AppSettings.chargeByEnabled(this),
+                    AppSettings.chargeByTarget(this),
+                    AppSettings.chargeByMinOfDay(this));
+            if (!quiet && (extEvents & AlertRules.EVENT_OVERNIGHT) != 0) {
+                postLoggedAlert(manager, 107, "overnight",
+                        getString(R.string.alert_overnight_title),
+                        getString(R.string.alert_overnight_msg));
+            }
+            if (!quiet && (extEvents & AlertRules.EVENT_THROTTLE) != 0) {
+                postLoggedAlert(manager, 108, "throttle",
+                        getString(R.string.alert_throttle_title),
+                        getString(R.string.alert_throttle_msg_fmt,
+                                String.format(java.util.Locale.US, "%.1f", r.batterySidePowerW()),
+                                String.format(java.util.Locale.US, "%.0f", r.negotiatedChargerMaxW())));
+            }
+            if ((extEvents & AlertRules.EVENT_GAMING_HEAT) != 0) {
+                postLoggedAlert(manager, 109, "gaming_heat",
+                        getString(R.string.alert_gaming_heat_title),
+                        getString(R.string.alert_gaming_heat_msg_fmt, Math.round(r.temperatureC())));
+            }
+            if (!quiet && (extEvents & AlertRules.EVENT_CHARGE_BY) != 0) {
+                postLoggedAlert(manager, 110, "charge_by",
+                        getString(R.string.alert_charge_by_title),
+                        getString(R.string.alert_charge_by_msg_fmt,
+                                AppSettings.chargeByTarget(this),
+                                AppSettings.formatMinutesOfDay(AppSettings.chargeByMinOfDay(this))));
             }
         }
 
@@ -437,30 +530,48 @@ public class BatteryMonitorService extends Service {
         }
     }
 
+    private void postLoggedAlert(NotificationManager manager, int id, String kind, String title, String message) {
+        alert(manager, id, title, message);
+        Context app = getApplicationContext();
+        long now = System.currentTimeMillis();
+        AppWorker.execute(() -> {
+            try { TrendStore.repository(app).appendAlertHistory(now, kind, title, message); }
+            catch (RuntimeException ignored) { }
+        });
+    }
+
     private static String formatDetail(Context app, BatteryReadings r) {
         if (r == null) return app.getString(R.string.notif_waiting_readings);
         boolean active = CalibrationStore.hasActiveFast(app);
         double delta = active ? Math.max(0.0, r.soc - CalibrationStore.activeStartSoc(app)) : Double.NaN;
         return formatDetailText(r.soc, r.status, r.isPlugged(), r.temperatureC(),
-                active, delta, r.batterySidePowerW(), r.currentNowMa());
+                active, delta, r.batterySidePowerW(), r.currentNowMa(),
+                CalibrationStore.isBypassActive(app, r));
     }
 
     static String formatDetailText(double soc, int status, boolean plugged, double tempC, boolean active, double deltaSoc) {
-        return formatDetailText(soc, status, plugged, tempC, active, deltaSoc, Double.NaN, Double.NaN);
+        return formatDetailText(soc, status, plugged, tempC, active, deltaSoc, Double.NaN, Double.NaN, false);
     }
 
     static String formatDetailText(
             double soc, int status, boolean plugged, double tempC,
             boolean active, double deltaSoc, double powerW, double currentNowMa) {
+        return formatDetailText(soc, status, plugged, tempC, active, deltaSoc, powerW, currentNowMa, false);
+    }
+
+    static String formatDetailText(
+            double soc, int status, boolean plugged, double tempC,
+            boolean active, double deltaSoc, double powerW, double currentNowMa, boolean bypassActive) {
         ChargeSpeed.Tier speedTier = ChargeSpeed.classify(plugged, status, currentNowMa, powerW);
         String state = !plugged ? "Watching for next charge"
+                : bypassActive ? "Bypass charging"
                 : status == BatteryManager.BATTERY_STATUS_FULL ? "Full"
                 : status == BatteryManager.BATTERY_STATUS_NOT_CHARGING ? "Paused at limit"
                 : ChargeSpeed.notificationState(speedTier);
         StringBuilder sb = new StringBuilder();
         if (MeasurementRules.validSoc(soc)) sb.append(Math.round(soc)).append("% • ");
         sb.append(state);
-        if (plugged && status == BatteryManager.BATTERY_STATUS_CHARGING
+        if (!bypassActive && plugged && status == BatteryManager.BATTERY_STATUS_CHARGING
                 && Double.isFinite(powerW) && powerW > 0
                 && (!Double.isFinite(currentNowMa) || currentNowMa > 0)) {
             sb.append(" • ").append(String.format(java.util.Locale.US, "%.1f W", powerW));
@@ -530,6 +641,7 @@ public class BatteryMonitorService extends Service {
             Context app = getApplicationContext();
             AppWorker.execute(() -> CalibrationStore.breakCycleContinuity(app));
         }
+        SelfMetrics.flush(this);
         notifyUiChanged();
         BatteryWidgetUpdater.updateAllIfPinnedAsync(this);
         BatteryLensTileService.requestListening(this);

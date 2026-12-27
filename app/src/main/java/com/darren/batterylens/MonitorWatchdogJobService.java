@@ -95,6 +95,7 @@ public class MonitorWatchdogJobService extends JobService {
                     if (!r.isPlugged()) {
                         TrendStore.maybeRefreshForecastOnWorker(app, r, false);
                     }
+                    AutoBackupHelper.maybeRunOnWorker(app);
                     BatteryWidgetUpdater.updateAllIfPinned(app, r);
                 }
             } finally {

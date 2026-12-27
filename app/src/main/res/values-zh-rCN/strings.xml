@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="header_title">BatteryLens</string>
+    <string name="header_subtitle">充电 · 观察 · 了解</string>
+    <string name="chip_live">● 运行中</string>
+    <string name="chip_starting">◐ 启动中</string>
+    <string name="chip_paused">○ 已暂停</string>
+    <string name="tab_overview">概览</string>
+    <string name="tab_trends">趋势</string>
+    <string name="tab_sessions">记录</string>
+    <string name="tab_settings">设置</string>
+    <string name="unavailable_label">不可用</string>
+    <string name="done_label">完成</string>
+    <string name="cancel_label">取消</string>
+    <string name="save_label">保存</string>
+
+    <string name="eyebrow_right_now">实时状态</string>
+    <string name="eyebrow_battery_health">电池健康度</string>
+    <string name="tile_battery_power">电池功率</string>
+    <string name="tile_temperature">温度</string>
+    <string name="tile_current_signed">电流 · 带方向</string>
+    <string name="tile_voltage">电压</string>
+    <string name="tile_full_capacity">估算满充容量</string>
+    <string name="tile_repeatability">一致性</string>
+    <string name="tile_lifetime_cycles">循环次数 · 设备</string>
+    <string name="tile_observed_cycles">观察循环 · 本应用</string>
+    <string name="tile_interactive_drain">亮屏耗电</string>
+    <string name="tile_idle_drain">待机耗电</string>
+
+    <string name="gauge_badge_bypass">旁路供电中</string>
+    <string name="speed_slow">慢充</string>
+    <string name="speed_standard">标准</string>
+    <string name="speed_fast">快充</string>
+    <string name="speed_super_fast">超快充</string>
+    <string name="speed_bypass">旁路供电</string>
+    <string name="charge_bypass_active">旁路供电已激活 · 外部电源直接为手机供电（电池约 0 mA）</string>
+    <string name="bypass_observed_fmt">\n已观察到旁路供电：%1$s</string>
+    <string name="daily_stress_score_fmt">\n压力指数：%1$d/100（%2$s）</string>
+
+    <string name="section_session_monitor">充电监测</string>
+    <string name="switch_auto_monitor">自动监测</string>
+    <string name="btn_start_manual">开始手动校准</string>
+    <string name="btn_finish_manual">结束手动校准</string>
+    <string name="section_cycles">电池循环</string>
+    <string name="section_charging_time">充电时间</string>
+    <string name="section_insights">今日电池洞察</string>
+
+    <string name="trends_title">电池变化趋势</string>
+    <string name="metric_level">电量 %</string>
+    <string name="metric_current">电流 mA</string>
+    <string name="metric_temp">温度 °C</string>
+    <string name="metric_power">功率 W</string>
+    <string name="btn_export_trends">导出实时数据 (CSV)</string>
+    <string name="btn_clear_trends">清空趋势记录</string>
+
+    <string name="sessions_title">电池长期记录</string>
+    <string name="section_capacity_trend">容量趋势</string>
+    <string name="section_wear_stress">老化与压力 (30天)</string>
+    <string name="section_charger_compare">充电器与线材对比</string>
+    <string name="section_gaming_bypass">游戏与旁路供电洞察</string>
+    <string name="section_charging_journal">充电日志</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_eligible">有效</string>
+    <string name="filter_history">历史</string>
+    <string name="btn_export_sessions">导出充电记录 (CSV)</string>
+    <string name="btn_export_full_csv">导出完整历史 (CSV)</string>
+    <string name="btn_clear_sessions">清空校准历史</string>
+    <string name="dialog_report_card_title">充电报告卡</string>
+    <string name="btn_share_report">分享图片</string>
+    <string name="dialog_rename_charger_title">命名充电器/数据线</string>
+
+    <string name="settings_title">个性化设置</string>
+    <string name="section_bg_survival">后台监测与重启恢复</string>
+    <string name="btn_battery_opt">电池优化设置</string>
+    <string name="btn_open_app_settings">打开应用设置</string>
+    <string name="btn_notif_enabled">通知设置 · 已启用</string>
+    <string name="btn_notif_enable">启用通知</string>
+    <string name="section_backup">备份与恢复</string>
+    <string name="btn_export_backup">导出备份 (.json)</string>
+    <string name="btn_restore_backup">从备份恢复</string>
+    <string name="btn_pick_backup_folder">选择每周自动备份文件夹</string>
+    <string name="btn_run_auto_backup_now">立即执行自动备份</string>
+    <string name="label_history_retention">历史保留时长</string>
+    <string name="btn_purge_old_data">立即清理旧数据</string>
+    <string name="section_appearance">外观</string>
+    <string name="theme_dark">深色</string>
+    <string name="theme_light">浅色</string>
+    <string name="theme_system">跟随系统</string>
+    <string name="theme_you">动态配色</string>
+    <string name="switch_bypass_mode">游戏旁路供电模式</string>
+    <string name="switch_bypass_notify">旁路开始/结束时通知</string>
+    <string name="btn_open_battery_settings">打开系统电池设置</string>
+    <string name="section_charge_care">充电提醒</string>
+    <string name="switch_alerts">启用电池提醒</string>
+    <string name="switch_overnight_alert">通宵充电提醒</string>
+    <string name="switch_throttle_alert">充电器降速提醒</string>
+    <string name="switch_quiet_hours">免打扰时段（静音非高温提醒）</string>
+    <string name="switch_charge_by">定时充电提醒</string>
+    <string name="btn_view_alert_history">查看提醒历史</string>
+    <string name="btn_run_self_test">运行自检</string>
+    <string name="btn_view_crash_logs">查看崩溃日志</string>
+    <string name="btn_whats_new">3.5 更新内容</string>
+    <string name="settings_footer">BatteryLens 3.5 · 完全离线\n无广告，无追踪，数据仅保存在本机。</string>
+
+    <string name="status_charging">充电中</string>
+    <string name="status_discharging">放电中</string>
+    <string name="status_full">已充满</string>
+    <string name="status_paused">已暂停充电</string>
+    <string name="status_unknown">未知</string>
+    <string name="plug_ac">交流电</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">无线充</string>
+    <string name="plug_dock">底座</string>
+    <string name="plug_battery">电池</string>
+</resources>

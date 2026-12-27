@@ -118,6 +118,34 @@ final class WidgetSnapshot {
             boolean activeSession, double activeStartSoc,
             Double fccMah, int usedCount, double relativeMad,
             float designMah, String confidence, double forecastTteHours, long chargeTimeMs) {
+        return build(soc, status, plugged, currentNowMa, powerW, tempC,
+                monitoringRunning, autoEnabled, activeSession, activeStartSoc,
+                fccMah, usedCount, relativeMad, designMah, confidence,
+                forecastTteHours, chargeTimeMs, false);
+    }
+
+    static WidgetSnapshot build(
+            double soc, int status, int plugged,
+            double currentNowMa, double powerW, double tempC,
+            boolean monitoringRunning, boolean autoEnabled,
+            boolean activeSession, double activeStartSoc,
+            Double fccMah, int usedCount, double relativeMad,
+            float designMah, String confidence, double forecastTteHours,
+            long chargeTimeMs, boolean bypassActive) {
+        return build(soc, status, plugged, currentNowMa, powerW, tempC,
+                monitoringRunning, autoEnabled, activeSession, activeStartSoc,
+                fccMah, usedCount, relativeMad, designMah, confidence,
+                forecastTteHours, chargeTimeMs, bypassActive, 0L);
+    }
+
+    static WidgetSnapshot build(
+            double soc, int status, int plugged,
+            double currentNowMa, double powerW, double tempC,
+            boolean monitoringRunning, boolean autoEnabled,
+            boolean activeSession, double activeStartSoc,
+            Double fccMah, int usedCount, double relativeMad,
+            float designMah, String confidence, double forecastTteHours,
+            long chargeTimeMs, boolean bypassActive, long bypass24hMs) {
         DecimalFormat one = new DecimalFormat("0.0", DecimalFormatSymbols.getInstance(Locale.US));
         DecimalFormat integer = new DecimalFormat("#,##0", DecimalFormatSymbols.getInstance(Locale.US));
 
@@ -136,7 +164,11 @@ final class WidgetSnapshot {
             stateTone = Tone.AMBER;
         } else if (isPlugged) {
             String plug = plugLabel(plugged);
-            if (status == BatteryManager.BATTERY_STATUS_FULL) {
+            if (bypassActive) {
+                shortBadge = "BYPASS";
+                fullBadge = plug.isEmpty() ? "BYPASS CHARGING" : "BYPASS · " + plug;
+                stateTone = Tone.BLUE;
+            } else if (status == BatteryManager.BATTERY_STATUS_FULL) {
                 shortBadge = "FULL";
                 fullBadge = plug.isEmpty() ? "FULL" : "FULL · " + plug;
                 stateTone = Tone.BLUE;
@@ -224,7 +256,7 @@ final class WidgetSnapshot {
                 && Double.isFinite(forecastTteHours) && forecastTteHours >= 0.05 && forecastTteHours <= 72.0)
                 ? formatShortEta(forecastTteHours)
                 : null;
-        String chargeEta = (isPlugged && status == BatteryManager.BATTERY_STATUS_CHARGING && validSoc)
+        String chargeEta = (isPlugged && !bypassActive && status == BatteryManager.BATTERY_STATUS_CHARGING && validSoc)
                 ? formatShortChargeEta(chargeTimeMs)
                 : null;
         if (activeSession && validSoc && MeasurementRules.validSoc(activeStartSoc)) {
@@ -234,6 +266,16 @@ final class WidgetSnapshot {
                     + (chargeEta != null ? " · " + chargeEta : "");
             squareFooter = "Recording · " + start + "%→" + roundedSoc + "%";
             wideSecondary = squareFooter;
+        } else if (bypassActive) {
+            if (healthPct != null) {
+                footerText = "Bypass · direct USB power · Health " + one.format(healthPct) + "%";
+                squareFooter = "Bypass · Health " + Math.round(healthPct) + "%";
+                wideSecondary = squareFooter;
+            } else {
+                footerText = "Bypass charging · direct external power";
+                squareFooter = "Bypass · direct power";
+                wideSecondary = squareFooter;
+            }
         } else if (chargeEta != null) {
             if (healthPct != null) {
                 footerText = chargeEta + " · Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh";
@@ -264,17 +306,21 @@ final class WidgetSnapshot {
             }
         } else if (healthPct != null) {
             String conf = confidence != null && !confidence.isEmpty() ? confidence : "Checked";
-            footerText = "Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh · " + conf;
+            String bypassSuffix = bypass24hMs >= 60_000L ? " · Bypass " + formatShortBypass(bypass24hMs) : "";
+            footerText = "Health " + one.format(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh · " + conf + bypassSuffix;
             squareFooter = "Health " + Math.round(healthPct) + "% · " + integer.format(Math.round(fccMah)) + " mAh";
-            wideSecondary = squareFooter;
+            wideSecondary = bypass24hMs >= 60_000L
+                    ? "Health " + Math.round(healthPct) + "% · Byp " + formatShortBypass(bypass24hMs)
+                    : squareFooter;
         } else if (fccMah != null && Double.isFinite(fccMah)) {
             footerText = "Preliminary: " + integer.format(Math.round(fccMah)) + " mAh (" + usedCount + "/3 checks)";
             squareFooter = "Est. " + integer.format(Math.round(fccMah)) + " mAh (" + usedCount + "/3)";
             wideSecondary = squareFooter;
         } else if (monitoringRunning) {
-            footerText = "Monitor live · waiting for next charge";
-            squareFooter = "Live · Learning health";
-            wideSecondary = "Live · Learning health";
+            String bypassSuffix = bypass24hMs >= 60_000L ? " · Bypass " + formatShortBypass(bypass24hMs) : "";
+            footerText = "Monitor live · waiting for next charge" + bypassSuffix;
+            squareFooter = bypass24hMs >= 60_000L ? "Bypass " + formatShortBypass(bypass24hMs) : "Live · Learning health";
+            wideSecondary = squareFooter;
         } else if (autoEnabled) {
             footerText = "Auto monitor ready · tap to open";
             squareFooter = "Auto ready · Learning";
@@ -299,6 +345,14 @@ final class WidgetSnapshot {
         long h = totalMin / 60L;
         long m = totalMin % 60L;
         return m == 0L ? "~" + h + "h left" : "~" + h + "h " + m + "m left";
+    }
+
+    static String formatShortBypass(long bypassMs) {
+        long min = Math.max(1L, bypassMs / 60_000L);
+        if (min < 60L) return min + "m";
+        long h = min / 60L;
+        long m = min % 60L;
+        return m == 0L ? h + "h" : h + "h " + m + "m";
     }
 
     static String formatShortChargeEta(long chargeTimeMs) {

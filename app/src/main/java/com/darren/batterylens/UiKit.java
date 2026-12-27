@@ -31,6 +31,7 @@ final class UiKit {
     static final int THEME_DARK = 0;
     static final int THEME_LIGHT = 1;
     static final int THEME_SYSTEM = 2;
+    static final int THEME_MATERIAL_YOU = 3;
     static final String KEY_THEME_MODE = "theme_mode";
 
     interface OnSegmentSelect {
@@ -68,11 +69,11 @@ final class UiKit {
 
     static int themeMode(Context c) {
         int m = CalibrationStore.prefs(c).getInt(KEY_THEME_MODE, THEME_DARK);
-        return m >= THEME_DARK && m <= THEME_SYSTEM ? m : THEME_DARK;
+        return m >= THEME_DARK && m <= THEME_MATERIAL_YOU ? m : THEME_DARK;
     }
 
     static void setThemeMode(Context c, int mode) {
-        int safe = mode >= THEME_DARK && mode <= THEME_SYSTEM ? mode : THEME_DARK;
+        int safe = mode >= THEME_DARK && mode <= THEME_MATERIAL_YOU ? mode : THEME_DARK;
         CalibrationStore.prefs(c).edit().putInt(KEY_THEME_MODE, safe).apply();
     }
 
@@ -84,46 +85,55 @@ final class UiKit {
         return nightMask == Configuration.UI_MODE_NIGHT_NO;
     }
 
+    @android.annotation.SuppressLint("NewApi")
+    private static int systemColor(Context c, int resId, int fallback) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return fallback;
+        try { return c.getColor(resId); }
+        catch (RuntimeException ignored) { return fallback; }
+    }
+
     UiKit(Context ctx) {
         this.ctx = ctx;
+        int mode = themeMode(ctx);
         this.lightMode = isLightTheme(ctx);
         this.density = ctx.getResources().getDisplayMetrics().density;
+        boolean materialYou = mode == THEME_MATERIAL_YOU && android.os.Build.VERSION.SDK_INT >= 31;
         if (lightMode) {
-            bg = Color.rgb(243, 247, 249);
-            surface = Color.rgb(231, 239, 243);
+            bg = materialYou ? systemColor(ctx, android.R.color.system_neutral1_50, Color.rgb(243, 247, 249)) : Color.rgb(243, 247, 249);
+            surface = materialYou ? systemColor(ctx, android.R.color.system_neutral1_100, Color.rgb(231, 239, 243)) : Color.rgb(231, 239, 243);
             card = Color.rgb(255, 255, 255);
             cardElevated = Color.rgb(255, 255, 255);
-            stroke = Color.rgb(207, 221, 227);
-            heroStroke = Color.rgb(158, 197, 206);
+            stroke = materialYou ? systemColor(ctx, android.R.color.system_neutral2_200, Color.rgb(207, 221, 227)) : Color.rgb(207, 221, 227);
+            heroStroke = materialYou ? systemColor(ctx, android.R.color.system_accent1_300, Color.rgb(158, 197, 206)) : Color.rgb(158, 197, 206);
             primary = Color.rgb(15, 32, 39);
             secondary = Color.rgb(74, 98, 108);
-            accent = Color.rgb(11, 138, 114);
-            accentBlue = Color.rgb(13, 110, 194);
+            accent = materialYou ? systemColor(ctx, android.R.color.system_accent1_600, Color.rgb(11, 138, 114)) : Color.rgb(11, 138, 114);
+            accentBlue = materialYou ? systemColor(ctx, android.R.color.system_accent2_600, Color.rgb(13, 110, 194)) : Color.rgb(13, 110, 194);
             warning = Color.rgb(184, 107, 0);
             danger = Color.rgb(201, 59, 43);
             onAccent = Color.WHITE;
-            accentFill = Color.argb(34, 11, 138, 114);
-            accentStroke = Color.argb(130, 11, 138, 114);
-            accentRipple = Color.argb(48, 11, 138, 114);
-            tileRipple = Color.argb(40, 11, 138, 114);
+            accentFill = Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent));
+            accentStroke = Color.argb(130, Color.red(accent), Color.green(accent), Color.blue(accent));
+            accentRipple = Color.argb(48, Color.red(accent), Color.green(accent), Color.blue(accent));
+            tileRipple = Color.argb(40, Color.red(accent), Color.green(accent), Color.blue(accent));
         } else {
-            bg = Color.rgb(9, 20, 26);
-            surface = Color.rgb(13, 27, 34);
-            card = Color.rgb(18, 35, 43);
-            cardElevated = Color.rgb(22, 44, 54);
-            stroke = Color.rgb(38, 61, 70);
-            heroStroke = Color.rgb(52, 92, 102);
+            bg = materialYou ? systemColor(ctx, android.R.color.system_neutral1_900, Color.rgb(9, 20, 26)) : Color.rgb(9, 20, 26);
+            surface = materialYou ? systemColor(ctx, android.R.color.system_neutral1_800, Color.rgb(13, 27, 34)) : Color.rgb(13, 27, 34);
+            card = materialYou ? systemColor(ctx, android.R.color.system_neutral2_800, Color.rgb(18, 35, 43)) : Color.rgb(18, 35, 43);
+            cardElevated = card;
+            stroke = materialYou ? systemColor(ctx, android.R.color.system_neutral2_700, Color.rgb(38, 61, 70)) : Color.rgb(38, 61, 70);
+            heroStroke = materialYou ? systemColor(ctx, android.R.color.system_accent1_500, Color.rgb(52, 92, 102)) : Color.rgb(52, 92, 102);
             primary = Color.rgb(244, 247, 252);
             secondary = Color.rgb(167, 189, 197);
-            accent = Color.rgb(109, 235, 209);
-            accentBlue = Color.rgb(103, 192, 255);
+            accent = materialYou ? systemColor(ctx, android.R.color.system_accent1_200, Color.rgb(109, 235, 209)) : Color.rgb(109, 235, 209);
+            accentBlue = materialYou ? systemColor(ctx, android.R.color.system_accent2_200, Color.rgb(103, 192, 255)) : Color.rgb(103, 192, 255);
             warning = Color.rgb(255, 196, 92);
             danger = Color.rgb(255, 137, 112);
             onAccent = bg;
-            accentFill = Color.argb(38, 109, 235, 209);
-            accentStroke = Color.argb(120, 109, 235, 209);
-            accentRipple = Color.argb(48, 109, 235, 209);
-            tileRipple = Color.argb(44, 109, 235, 209);
+            accentFill = Color.argb(38, Color.red(accent), Color.green(accent), Color.blue(accent));
+            accentStroke = Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent));
+            accentRipple = Color.argb(48, Color.red(accent), Color.green(accent), Color.blue(accent));
+            tileRipple = Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent));
         }
     }
 

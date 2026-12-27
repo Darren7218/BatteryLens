@@ -67,6 +67,7 @@
     <string name="gauge_badge_fast_fmt">FAST CHARGE · %1$s W</string>
     <string name="gauge_badge_charging_fmt">CHARGING · %1$s W</string>
     <string name="gauge_badge_slow_fmt">SLOW · %1$s W</string>
+    <string name="gauge_badge_bypass">BYPASS CHARGING</string>
     <string name="fmt_wh">%1$s Wh</string>
     <string name="fmt_mah">%1$s mAh</string>
     <string name="fmt_percent">%1$s%%</string>
@@ -138,6 +139,7 @@
     <string name="charge_waiting">Waiting for charging data</string>
     <string name="charge_unavailable_state">Battery data unavailable</string>
     <string name="charge_unplugged">Unplugged · charging speed unavailable</string>
+    <string name="charge_bypass_active">Bypass charging active · USB-PD powering phone directly (~0 mA to battery)</string>
     <string name="charge_stopped_limit">Charging stopped · possible protection limit, temperature control, or charger behavior</string>
     <string name="charge_speed_unavail">Charging speed unavailable on this device</string>
     <string name="charge_not_gaining">Battery is not gaining charge</string>
@@ -148,6 +150,7 @@
     <string name="speed_standard">Standard</string>
     <string name="speed_fast">Fast</string>
     <string name="speed_super_fast">Super fast</string>
+    <string name="speed_bypass">Bypass</string>
     <string name="charge_negotiated_max_fmt"> · charger max ~%1$s W</string>
     <string name="charge_reason_cable_check"> · slower than charger rating; check cable or screen load</string>
     <string name="charge_reason_warm"> · warm battery may slow charging</string>
@@ -177,6 +180,7 @@
     <string name="daily_stress_fmt">Past 24h observed: %1$s · ≥35°C %2$s · ≥40°C %3$s%4$s%5$s</string>
     <string name="unusual_idle_fmt">\nIdle drain above earlier monitored baseline (%1$s vs %2$s%%/h). Check Android\'s battery usage for app details.</string>
     <string name="hotspot_marked_fmt">\nHotspot manually marked for %1$s</string>
+    <string name="bypass_observed_fmt">\nBypass power observed: %1$s</string>
     <string name="insight_forecast_degradation">Estimated aging pace: ~%1$.1f%%/yr · from temp, load &amp; charge limit</string>
     <string name="insight_forecast_degradation_projected">Estimated aging pace: ~%1$.1f%%/yr · ~%2$.1f%% in 12 mo</string>
     <plurals name="insight_measured_fade_plurals">
@@ -347,6 +351,9 @@
     <string name="section_activity_context">Activity context</string>
     <string name="subtitle_activity_context">Mark hotspot use yourself when testing its effect on drain or charging. Android does not reliably expose another app\'s hotspot state.</string>
     <string name="switch_hotspot">I am using hotspot</string>
+    <string name="switch_bypass_mode">Gaming bypass charging mode</string>
+    <string name="bypass_mode_note" formatted="false">Android restricts hardware bypass switching to system / Game Booster settings. BatteryLens auto-detects bypass below your charge limit; enable this if you bypass near 80%.</string>
+    <string name="btn_open_battery_settings">Open Android battery settings</string>
 
     <string name="section_charge_care">Charge care</string>
     <string name="subtitle_charge_care">Choose charge, temperature, and low-battery notification thresholds while monitoring runs.</string>
@@ -386,7 +393,7 @@
 
     <string name="section_useful_estimates">Getting useful estimates</string>
     <string name="useful_estimates_body">BatteryLens excludes long pauses at your limit and checks many points along each charge. Unstable sessions stay as history without skewing health.</string>
-    <string name="settings_footer">BatteryLens 3.4 · Offline by design\nNo ads. No analytics. Your data stays on this phone.</string>
+    <string name="settings_footer">BatteryLens 3.5 · Offline by design\nNo ads. No analytics. Your data stays on this phone.</string>
 
     <!-- Threshold & status labels -->
     <string name="pct_10">10%</string>
@@ -464,4 +471,87 @@
     <string name="shortcut_sessions_long">Open charging journal</string>
     <string name="shortcut_settings_short">Settings</string>
     <string name="shortcut_settings_long">Open BatteryLens settings</string>
+
+    <!-- v3.5 Phase 12–20 additions -->
+    <string name="daily_stress_score_fmt">\nStress score: %1$d/100 (%2$s)</string>
+    <string name="window_365d">1y</string>
+    <string name="theme_you">You</string>
+    <string name="section_wear_stress">Wear &amp; stress (30d)</string>
+    <string name="subtitle_wear_stress">Tracks internal resistance (ΔV/ΔI on plug/unplug) and daily battery stress score (0–100).</string>
+    <string name="wear_resistance_fmt">Internal resistance: ~%1$s mΩ median (%2$d transitions)</string>
+    <string name="wear_resistance_collecting">Internal resistance: collecting plug/unplug ΔV/ΔI jumps</string>
+    <string name="wear_stress_summary_fmt">Latest daily stress: %1$d/100 (%2$s) · %4$dd avg: %3$d/100</string>
+    <string name="wear_stress_collecting">Daily stress score: collecting continuous readings</string>
+    <string name="health_span_fmt">%1$d eligible sessions over %2$dd · ±%3$s%% band</string>
+    <string name="health_proj_80_fmt"> · ~%1$s mo to 80%%</string>
+
+    <string name="charger_max_part_fmt"> · rated ~%1$s W</string>
+    <string name="charger_underperforming_suffix"> · ⚠ underperforming</string>
+    <string name="dialog_rename_charger_title">Name charger / cable</string>
+    <string name="hint_charger_name">e.g. Samsung 25W or Car USB-C</string>
+
+    <string name="section_gaming_bypass">Gaming &amp; bypass insights</string>
+    <string name="subtitle_gaming_bypass">Screen-on plugged sessions (≥5 min). Compares heat during bypass vs normal charging.</string>
+    <string name="gaming_heat_compare_fmt">Bypass saves ~%1$s°C peak (%2$s°C vs %3$s°C normal)</string>
+    <string name="gaming_heat_need_both">Log both bypass and normal plugged-in gaming sessions to compare heat saved.</string>
+    <string name="fmt_watts_temp_plain_fmt">%1$s°C</string>
+    <string name="gaming_row_fmt">%1$s · %2$s · %3$d%% bypass · peak %4$s</string>
+
+    <string name="btn_export_full_csv">Export full history (CSV)</string>
+    <string name="dialog_report_card_title">Charge report card</string>
+    <string name="btn_share_report">Share image</string>
+    <string name="session_report_card_body_fmt">%1$s → %2$s\n\nLevel: %3$s%% → %4$s%%\nDuration: %5$s\nSplits: %6$s\nAvg / Peak power: %7$s / %8$s\nFast / Super fast time: %9$s\nBypass time: %10$s\nCharger: %11$s\nNet charge added: %12$s\nEstimated energy: %13$s\nCapacity estimate: %14$s\nTemperature: %15$s\nObservations: %16$d · %17$s\n\n%18$s%19$s</string>
+
+    <string name="btn_pick_backup_folder">Choose weekly backup folder</string>
+    <string name="btn_run_auto_backup_now">Run auto backup now</string>
+    <string name="auto_backup_not_configured">Auto weekly backup: no folder selected (keeps last 4 copies)</string>
+    <string name="auto_backup_ready">Auto weekly backup: folder set · waiting for first copy</string>
+    <string name="auto_backup_last_fmt">Auto weekly backup · last saved %1$s</string>
+    <string name="toast_auto_backup_folder_set">Auto backup folder saved</string>
+    <string name="label_history_retention">History retention</string>
+    <string name="toast_retention_saved">Retention window updated</string>
+    <string name="btn_purge_old_data">Purge old data now</string>
+    <string name="toast_purged_old">Old readings purged</string>
+
+    <string name="switch_bypass_notify">Notify when bypass starts or stops</string>
+    <string name="label_gaming_heat_alert">Gaming heat alert</string>
+    <string name="switch_overnight_alert">Overnight charging reminder</string>
+    <string name="switch_throttle_alert">Slow / throttled charger alert</string>
+    <string name="switch_quiet_hours">Quiet hours (mute non-heat alerts)</string>
+    <string name="btn_quiet_hours_range">Quiet hours range</string>
+    <string name="btn_quiet_hours_range_fmt">Quiet hours: %1$s – %2$s</string>
+    <string name="switch_charge_by">Charge-by reminder</string>
+    <string name="btn_charge_by_time">Target time</string>
+    <string name="btn_charge_by_time_fmt">Target %1$d%% by %2$s</string>
+    <string name="btn_view_alert_history">View alert history</string>
+    <string name="dialog_alert_history_title">Alert history</string>
+    <string name="alert_history_empty">No alerts recorded yet.</string>
+
+    <string name="btn_run_self_test">Run self-test</string>
+    <string name="dialog_self_test_pass">Self-test passed</string>
+    <string name="dialog_self_test_fail">Self-test reported an issue</string>
+    <string name="btn_view_crash_logs">View crash logs</string>
+    <string name="dialog_crash_logs_title">Local crash logs</string>
+    <string name="crash_logs_empty">No crash logs recorded.</string>
+    <string name="btn_whats_new">What\'s new in 3.5</string>
+
+    <string name="onboarding_title">Welcome to BatteryLens</string>
+    <string name="onboarding_msg" formatted="false">BatteryLens runs completely offline to track charging speed, bypass gaming power, and real battery health.\n\nSet your phone\'s rated battery capacity (mAh) for accurate health %, and allow Unrestricted battery so monitoring survives restarts.</string>
+    <string name="btn_skip">Skip</string>
+    <string name="btn_set_capacity">Set capacity</string>
+    <string name="whats_new_title">What\'s new in BatteryLens 3.5</string>
+    <string name="whats_new_body" formatted="false">• Charger &amp; cable profiles with naming and underperformance warnings\n• Shareable charge report cards (PNG) with 0→50% / 50→80% splits\n• Gaming &amp; bypass heat comparison + optional bypass notifications\n• Internal resistance (ΔV/ΔI), health confidence band &amp; daily stress score\n• Smart alerts: overnight, throttle, quiet hours, charge-by &amp; history\n• Material You colors (Android 12+), tablet 2-pane layout, zh-CN &amp; Malay\n• Weekly auto-backup (keeps 4 copies), retention control &amp; crash log viewer</string>
+
+    <string name="alert_bypass_start_title">Bypass charging active</string>
+    <string name="alert_bypass_start_msg">External power is running the phone directly without charging the battery.</string>
+    <string name="alert_bypass_stop_title">Bypass charging ended</string>
+    <string name="alert_bypass_stop_msg_fmt">Bypass session ended after %1$d min.</string>
+    <string name="alert_overnight_title">Overnight charging detected</string>
+    <string name="alert_overnight_msg">Phone stayed plugged in over 2h at ≥80%. Consider enabling battery protection or adaptive charging.</string>
+    <string name="alert_throttle_title">Charging slower than rated</string>
+    <string name="alert_throttle_msg_fmt">Charging at %1$s W despite ~%2$s W negotiated ceiling. Check cable or load.</string>
+    <string name="alert_gaming_heat_title">Gaming heat alert</string>
+    <string name="alert_gaming_heat_msg_fmt">Battery reached %1$d°C while gaming on charger.</string>
+    <string name="alert_charge_by_title">Time to charge</string>
+    <string name="alert_charge_by_msg_fmt">Plug in soon to reach %1$d%% by %2$s.</string>
 </resources>

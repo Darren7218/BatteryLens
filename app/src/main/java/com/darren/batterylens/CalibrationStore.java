@@ -23,6 +23,7 @@ final class CalibrationStore {
     static final String RUNTIME_PREFS = "battery_runtime";
     static final String KEY_DESIGN = "design_capacity";
     static final String KEY_AUTO = "auto_calibration";
+    static final String KEY_BYPASS_MODE = "bypass_mode_marker";
     private static final String KEY_ACTIVE = "active_calibration_v2";
     private static final String KEY_LAST_NOTE = "last_calibration_note";
     private static final String KEY_LIMIT_HOLD = "charge_limit_hold_v4";
@@ -98,6 +99,16 @@ final class CalibrationStore {
         boolean hotspotMarked;
         int plugType, startVoltageMv, endVoltageMv;
         double peakPowerW = Double.NaN;
+        double avgPowerW = Double.NaN;
+        double negotiatedMaxW = Double.NaN;
+        int maxChargingVoltageMv;
+        String chargerKey = "";
+        long fastChargeMs;
+        long bypassChargeMs;
+        double splitLowStartSoc = -1.0;
+        long splitLowMs = -1L;
+        long split50To80Ms = -1L;
+        double avgTempC = Double.NaN;
         transient long dbId = -1L;
 
         double deltaSoc() { return endSoc - startSoc; }
@@ -118,7 +129,7 @@ final class CalibrationStore {
                 o.put("src", source);
                 o.put("q", quality);
                 o.put("used", used);
-                o.put("v", 4);
+                o.put("v", 5);
                 o.put("samples", samples);
                 putFinite(o, "minTemp", minTemp);
                 putFinite(o, "maxTemp", maxTemp);
@@ -134,6 +145,16 @@ final class CalibrationStore {
                 o.put("startMv", startVoltageMv);
                 o.put("endMv", endVoltageMv);
                 putFinite(o, "peakW", peakPowerW);
+                putFinite(o, "avgW", avgPowerW);
+                putFinite(o, "negW", negotiatedMaxW);
+                o.put("maxChgMv", maxChargingVoltageMv);
+                if (chargerKey != null && !chargerKey.isEmpty()) o.put("chgKey", chargerKey);
+                o.put("fastMs", fastChargeMs);
+                o.put("bypMs", bypassChargeMs);
+                o.put("spLowSoc", splitLowStartSoc);
+                o.put("spLowMs", splitLowMs);
+                o.put("sp5080Ms", split50To80Ms);
+                putFinite(o, "avgTemp", avgTempC);
             } catch (Exception ignored) {}
             return o;
         }
@@ -170,6 +191,16 @@ final class CalibrationStore {
             s.startVoltageMv = o.optInt("startMv", 0);
             s.endVoltageMv = o.optInt("endMv", 0);
             s.peakPowerW = o.optDouble("peakW", Double.NaN);
+            s.avgPowerW = o.optDouble("avgW", Double.NaN);
+            s.negotiatedMaxW = o.optDouble("negW", Double.NaN);
+            s.maxChargingVoltageMv = o.optInt("maxChgMv", 0);
+            s.chargerKey = o.optString("chgKey", "");
+            s.fastChargeMs = Math.max(0L, o.optLong("fastMs", 0L));
+            s.bypassChargeMs = Math.max(0L, o.optLong("bypMs", 0L));
+            s.splitLowStartSoc = o.optDouble("spLowSoc", -1.0);
+            s.splitLowMs = o.optLong("spLowMs", -1L);
+            s.split50To80Ms = o.optLong("sp5080Ms", -1L);
+            s.avgTempC = o.optDouble("avgTemp", Double.NaN);
             return s;
         }
     }
@@ -424,6 +455,26 @@ final class CalibrationStore {
         return prefs(c).getInt("learned_charge_limit", 0);
     }
 
+    static int effectiveChargeLimit(Context c) {
+        int chosen = chosenChargeLimit(c);
+        return chosen > 0 ? chosen : learnedChargeLimit(c);
+    }
+
+    static boolean isBypassModeEnabled(Context c) {
+        return prefs(c).getBoolean(KEY_BYPASS_MODE, false);
+    }
+
+    static void setBypassModeEnabled(Context c, boolean enabled) {
+        prefs(c).edit().putBoolean(KEY_BYPASS_MODE, enabled).apply();
+    }
+
+    static boolean isBypassActive(Context c, BatteryReadings r) {
+        if (c == null || r == null) return false;
+        return ChargeSpeed.isBypassCharging(
+                r.isPlugged(), r.status, r.soc, r.currentNowMa(),
+                effectiveChargeLimit(c), isBypassModeEnabled(c));
+    }
+
     private static int observedChargeLimit(Context c, double peakSoc, boolean stopped) {
         int selected = chosenChargeLimit(c);
         int recognized = MeasurementRules.pausedLimit(selected, peakSoc, stopped);
@@ -526,33 +577,54 @@ final class CalibrationStore {
         });
     }
 
+    static String buildBackupJsonOnWorker(Context app) throws Exception {
+        ensureRuntimeLoaded(app);
+        SharedPreferences p = prefs(app);
+        TrendRepository db = TrendStore.repository(app);
+        BackupCodec.BackupData data = new BackupCodec.BackupData();
+        data.designCapacityMah = p.getFloat(KEY_DESIGN, 0f);
+        data.autoEnabled = p.getBoolean(KEY_AUTO, true);
+        data.measurementLimit = p.getInt("measurement_charge_limit", 0);
+        data.learnedLimit = p.getInt("learned_charge_limit", 0);
+        data.alertsEnabled = p.getBoolean("alerts", false);
+        data.chargeTarget = p.getInt("charge_target", 80);
+        data.heatTarget = p.getInt("heat_target", 42);
+        data.lowTarget = p.getInt("low_target", 0);
+        data.hotspotMarker = p.getBoolean("hotspot_marker", false);
+        data.bypassMode = isBypassModeEnabled(app);
+        data.themeMode = p.getInt(UiKit.KEY_THEME_MODE, UiKit.THEME_DARK);
+        data.retentionDays = AppSettings.retentionDays(app);
+        data.quietHoursEnabled = AppSettings.quietHoursEnabled(app);
+        data.quietStartMin = AppSettings.quietStartMin(app);
+        data.quietEndMin = AppSettings.quietEndMin(app);
+        data.overnightAlertEnabled = AppSettings.overnightAlertEnabled(app);
+        data.throttleAlertEnabled = AppSettings.throttleAlertEnabled(app);
+        data.bypassNotifyEnabled = AppSettings.bypassNotifyEnabled(app);
+        data.gamingHeatTarget = AppSettings.gamingHeatTarget(app);
+        data.chargeByEnabled = AppSettings.chargeByEnabled(app);
+        data.chargeByTarget = AppSettings.chargeByTarget(app);
+        data.chargeByMin = AppSettings.chargeByMinOfDay(app);
+        data.observedCycles = observedCyclesCache;
+        data.observedSinceMs = observedSinceCache;
+        data.forecastScale = ForecastCalibrator.scale(app);
+        data.forecastMaeHours = ForecastCalibrator.maeHours(app);
+        data.forecastCheckCount = ForecastCalibrator.checkCount(app);
+        data.sessions = loadSessionsOnWorker(app);
+        data.trends = db.allPoints();
+        data.chargerProfiles = new ArrayList<>(db.loadChargerProfiles().values());
+        data.gamingSessions = db.loadGamingSessions();
+        data.resistanceSamples = db.loadResistanceSamples();
+        return BackupCodec.encode(data);
+    }
+
     static void exportBackupAsync(Context c, BackupCallback callback) {
         Context app = c.getApplicationContext();
         AppWorker.execute(() -> {
             try {
-                ensureRuntimeLoaded(app);
-                SharedPreferences p = prefs(app);
-                BackupCodec.BackupData data = new BackupCodec.BackupData();
-                data.designCapacityMah = p.getFloat(KEY_DESIGN, 0f);
-                data.autoEnabled = p.getBoolean(KEY_AUTO, true);
-                data.measurementLimit = p.getInt("measurement_charge_limit", 0);
-                data.learnedLimit = p.getInt("learned_charge_limit", 0);
-                data.alertsEnabled = p.getBoolean("alerts", false);
-                data.chargeTarget = p.getInt("charge_target", 80);
-                data.heatTarget = p.getInt("heat_target", 42);
-                data.lowTarget = p.getInt("low_target", 0);
-                data.hotspotMarker = p.getBoolean("hotspot_marker", false);
-                data.themeMode = p.getInt(UiKit.KEY_THEME_MODE, UiKit.THEME_DARK);
-                data.observedCycles = observedCyclesCache;
-                data.observedSinceMs = observedSinceCache;
-                data.forecastScale = ForecastCalibrator.scale(app);
-                data.forecastMaeHours = ForecastCalibrator.maeHours(app);
-                data.forecastCheckCount = ForecastCalibrator.checkCount(app);
-                data.sessions = loadSessionsOnWorker(app);
-                data.trends = TrendStore.repository(app).allPoints();
-                String json = BackupCodec.encode(data);
-                String summary = "Backup ready (" + data.sessions.size() + " sessions, "
-                        + data.trends.size() + " readings)";
+                String json = buildBackupJsonOnWorker(app);
+                int sCount = loadSessionsOnWorker(app).size();
+                int tCount = TrendStore.repository(app).allPoints().size();
+                String summary = "Backup ready (" + sCount + " sessions, " + tCount + " readings)";
                 if (callback != null) AppWorker.postMain(() -> callback.onReady(true, json, summary));
             } catch (Exception e) {
                 if (callback != null) AppWorker.postMain(() -> callback.onReady(false, null, "Could not prepare backup"));
@@ -580,14 +652,28 @@ final class CalibrationStore {
                             .putInt("heat_target", data.heatTarget)
                             .putInt("low_target", data.lowTarget)
                             .putBoolean("hotspot_marker", data.hotspotMarker)
-                            .putInt(UiKit.KEY_THEME_MODE, data.themeMode);
+                            .putBoolean(KEY_BYPASS_MODE, data.bypassMode)
+                            .putInt(UiKit.KEY_THEME_MODE, data.themeMode)
+                            .putInt(AppSettings.KEY_RETENTION_DAYS, data.retentionDays)
+                            .putBoolean(AppSettings.KEY_QUIET_ENABLED, data.quietHoursEnabled)
+                            .putInt(AppSettings.KEY_QUIET_START_MIN, data.quietStartMin)
+                            .putInt(AppSettings.KEY_QUIET_END_MIN, data.quietEndMin)
+                            .putBoolean(AppSettings.KEY_OVERNIGHT_ALERT, data.overnightAlertEnabled)
+                            .putBoolean(AppSettings.KEY_THROTTLE_ALERT, data.throttleAlertEnabled)
+                            .putBoolean(AppSettings.KEY_BYPASS_NOTIFY, data.bypassNotifyEnabled)
+                            .putInt(AppSettings.KEY_GAMING_HEAT, data.gamingHeatTarget)
+                            .putBoolean(AppSettings.KEY_CHARGE_BY_ENABLED, data.chargeByEnabled)
+                            .putInt(AppSettings.KEY_CHARGE_BY_TARGET, data.chargeByTarget)
+                            .putInt(AppSettings.KEY_CHARGE_BY_MIN, data.chargeByMin);
                     if (data.designCapacityMah > 0f) cold.putFloat(KEY_DESIGN, data.designCapacityMah);
                     else cold.remove(KEY_DESIGN);
                     if (data.observedSinceMs > 0L) cold.putLong("observed_since", data.observedSinceMs);
                     else cold.remove("observed_since");
                     cold.apply();
 
-                    TrendStore.repository(app).replaceAll(data.sessions, data.trends);
+                    TrendStore.repository(app).replaceAll(
+                            data.sessions, data.trends, data.chargerProfiles,
+                            data.gamingSessions, data.resistanceSamples);
                     TrendStore.onRestoredOnWorker();
 
                     observedCyclesCache = data.observedCycles;
@@ -651,6 +737,10 @@ final class CalibrationStore {
             setLastNote(c, "Charging is paused near its limit. Unplug before starting another session.");
             return false;
         }
+        if (isBypassActive(c, r)) {
+            setLastNote(c, "Bypass charging active — battery isolated from charger; calibration paused.");
+            return false;
+        }
         JSONObject o = new JSONObject();
         try {
             o.put("time", System.currentTimeMillis());
@@ -701,6 +791,9 @@ final class CalibrationStore {
             } else if (!r.hasUsableCounter()) {
                 finishCheckpointOnWorker(c, "Charge counter became unavailable");
                 finishedNow = true;
+            } else if (isBypassActive(c, r)) {
+                finishCheckpointOnWorker(c, "Bypass charging started");
+                finishedNow = true;
             } else {
                 checkpoint(c, o, r);
                 if (o.optBoolean("limitPaused")) {
@@ -709,7 +802,7 @@ final class CalibrationStore {
                 }
             }
         }
-        if (r.isPlugged() && activeObjCache == null && !finishedNow && isAutoEnabled(c)) {
+        if (r.isPlugged() && activeObjCache == null && !finishedNow && isAutoEnabled(c) && !isBypassActive(c, r)) {
             startSession(c, "auto", r);
         }
     }
@@ -717,15 +810,50 @@ final class CalibrationStore {
     private static void checkpoint(Context c, JSONObject o, BatteryReadings r) {
         try {
             if (prefs(c).getBoolean("hotspot_marker", false)) o.put("hotspot", true);
+            long elapsed = SystemClock.elapsedRealtime();
+            boolean first = !o.has("lastElapsed");
+            long prevTrackElapsed = o.optLong("lastElapsed", elapsed);
+            long stepDt = (!first && elapsed >= prevTrackElapsed && elapsed - prevTrackElapsed <= MeasurementRules.MAX_GAP_MS)
+                    ? (elapsed - prevTrackElapsed) : 0L;
             double powerW = r.batterySidePowerW();
+            double negotiatedMaxW = r.negotiatedChargerMaxW();
+            if (Double.isFinite(negotiatedMaxW) && negotiatedMaxW > 0) {
+                double prevNeg = o.optDouble("negW", 0.0);
+                if (!Double.isFinite(prevNeg) || negotiatedMaxW > prevNeg) o.put("negW", negotiatedMaxW);
+            }
+            int maxVoltMv = r.maxChargingVoltageUv > 0 ? r.maxChargingVoltageUv / 1000 : 0;
+            if (maxVoltMv > o.optInt("maxChgMv", 0)) o.put("maxChgMv", maxVoltMv);
+
             if (r.currentNowMa() > 0 && Double.isFinite(powerW) && powerW > 0 && powerW <= 300) {
                 double prevPeak = o.optDouble("peakW", 0.0);
                 if (!Double.isFinite(prevPeak) || powerW > prevPeak) {
                     o.put("peakW", powerW);
                 }
+                o.put("avgPSum", o.optDouble("avgPSum", 0.0) + powerW);
+                o.put("avgPCnt", o.optInt("avgPCnt", 0) + 1);
+                if (stepDt > 0L && ChargeSpeed.isFast(r.chargeSpeedTier())) {
+                    o.put("fastMs", o.optLong("fastMs", 0L) + stepDt);
+                }
             }
-            long elapsed = SystemClock.elapsedRealtime();
-            boolean first = !o.has("lastElapsed");
+            if (stepDt > 0L && isBypassActive(c, r)) {
+                o.put("bypMs", o.optLong("bypMs", 0L) + stepDt);
+            }
+            double curTemp = r.temperatureC();
+            if (Double.isFinite(curTemp)) {
+                o.put("tempSum", o.optDouble("tempSum", 0.0) + curTemp);
+                o.put("tempCnt", o.optInt("tempCnt", 0) + 1);
+            }
+            double startSocVal = o.optDouble("soc", -1);
+            long startEl = o.optLong("startElapsed", elapsed);
+            if (startSocVal >= 0 && startSocVal <= 45.0 && r.soc >= 50.0 && !o.has("cross50El")) {
+                o.put("cross50El", elapsed);
+                o.put("splitLowMs", Math.max(0L, elapsed - startEl));
+            }
+            if (startSocVal >= 0 && startSocVal <= 50.0 && r.soc >= 80.0 && !o.has("cross80El")) {
+                o.put("cross80El", elapsed);
+                long base50 = o.optLong("cross50El", startEl);
+                o.put("split5080Ms", Math.max(0L, elapsed - base50));
+            }
             boolean progress = first || MeasurementRules.forwardProgress(
                     o.optDouble("lastSoc", -1), o.optLong("lastUah", 0), r.soc, r.chargeUah);
             if (first || elapsed - o.optLong("countedElapsed", 0) >= 30_000 || progress) {
@@ -772,6 +900,7 @@ final class CalibrationStore {
                     if (!o.has("pauseStart")) o.put("pauseStart", elapsed);
                 } else o.remove("pauseStart");
                 if (limit < 0 && chosenChargeLimit(c) == 0 && stopped
+                        && !isBypassActive(c, r)
                         && o.optDouble("lastSoc", -1) >= 50 && o.optDouble("lastSoc", -1) < 100
                         && Math.abs(r.soc - o.optDouble("lastSoc", -1)) <= 1) {
                     if (!o.has("unknownStopStart")) o.put("unknownStopStart", elapsed);
@@ -847,6 +976,22 @@ final class CalibrationStore {
         s.startVoltageMv = active.optInt("startMv", 0);
         s.endVoltageMv = active.optInt("endMv", 0);
         s.peakPowerW = active.optDouble("peakW", Double.NaN);
+        int avgPCnt = active.optInt("avgPCnt", 0);
+        s.avgPowerW = avgPCnt > 0 ? active.optDouble("avgPSum", 0.0) / avgPCnt : Double.NaN;
+        s.negotiatedMaxW = active.optDouble("negW", Double.NaN);
+        s.maxChargingVoltageMv = active.optInt("maxChgMv", 0);
+        s.chargerKey = ChargerProfiles.profileKey(s.plugType, s.negotiatedMaxW, s.maxChargingVoltageMv);
+        s.fastChargeMs = Math.max(0L, active.optLong("fastMs", 0L));
+        s.bypassChargeMs = Math.max(0L, active.optLong("bypMs", 0L));
+        if (active.has("splitLowMs")) {
+            s.splitLowStartSoc = s.startSoc;
+            s.splitLowMs = Math.max(0L, active.optLong("splitLowMs", -1L));
+        }
+        if (active.has("split5080Ms") && s.startSoc <= 50.0) {
+            s.split50To80Ms = Math.max(0L, active.optLong("split5080Ms", -1L));
+        }
+        int tempCnt = active.optInt("tempCnt", 0);
+        s.avgTempC = tempCnt > 0 ? active.optDouble("tempSum", 0.0) / tempCnt : Double.NaN;
         String rejection = s.deltaSoc() < 30 ? "Less than 30% gained"
                 : MeasurementRules.fitRejection(fit, s.reversals);
         if (rejection.isEmpty()) rejection = MeasurementRules.rejection(s.fccMah, s.deltaSoc(), duration,
@@ -1097,6 +1242,95 @@ final class CalibrationStore {
         if (delta >= 30) return "Fair";
         if (delta >= 20) return "Low";
         return "Too short";
+    }
+
+    interface ChargersCallback {
+        void onChargers(List<ChargerProfiles.Profile> ranked, java.util.Map<String, ChargerProfiles.Profile> map);
+    }
+
+    interface AlertsCallback {
+        void onAlerts(List<AlertRules.AlertEntry> entries);
+    }
+
+    static void requestChargerProfilesAsync(Context c, ChargersCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            java.util.Map<String, ChargerProfiles.Profile> persisted;
+            List<Session> sessions;
+            try {
+                persisted = TrendStore.repository(app).loadChargerProfiles();
+                sessions = loadSessionsOnWorker(app);
+            } catch (RuntimeException ignored) {
+                persisted = Collections.emptyMap();
+                sessions = Collections.emptyList();
+            }
+            List<ChargerProfiles.Profile> ranked = ChargerProfiles.buildRanked(sessions, null, persisted);
+            java.util.Map<String, ChargerProfiles.Profile> byKey = new java.util.LinkedHashMap<>();
+            for (ChargerProfiles.Profile p : ranked) byKey.put(p.key, p);
+            if (callback != null) AppWorker.postMain(() -> callback.onChargers(ranked, byKey));
+        });
+    }
+
+    static void renameChargerProfileAsync(Context c, ChargerProfiles.Profile profile, String newName, Runnable onDone) {
+        if (profile == null || profile.key.isEmpty()) return;
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            try {
+                TrendStore.repository(app).upsertChargerProfile(
+                        profile.key, newName, profile.plugType, profile.negotiatedMaxW,
+                        profile.maxVoltageMv, profile.lastSeenMs);
+            } catch (RuntimeException ignored) { }
+            if (onDone != null) AppWorker.postMain(onDone);
+        });
+    }
+
+    static void requestAlertHistoryAsync(Context c, AlertsCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            List<AlertRules.AlertEntry> entries;
+            try { entries = TrendStore.repository(app).loadAlertHistory(); }
+            catch (RuntimeException ignored) { entries = Collections.emptyList(); }
+            List<AlertRules.AlertEntry> out = entries;
+            if (callback != null) AppWorker.postMain(() -> callback.onAlerts(out));
+        });
+    }
+
+    static void clearAlertHistoryAsync(Context c, Runnable onDone) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            try { TrendStore.repository(app).clearAlertHistory(); }
+            catch (RuntimeException ignored) { }
+            if (onDone != null) AppWorker.postMain(onDone);
+        });
+    }
+
+    /** On-device smoke self-test: checks readings, widget snapshot, and backup codec round-trip. */
+    static void runSelfTestAsync(Context c, ActionCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            StringBuilder sb = new StringBuilder();
+            boolean ok = true;
+            try {
+                BatteryReadings r = BatteryReadings.read(app);
+                sb.append(r != null && MeasurementRules.validSoc(r.soc) ? "✓ Readings OK\n" : "⚠ Readings unavailable\n");
+                WidgetSnapshot snap = WidgetSnapshot.build(
+                        r != null ? r.soc : 50, BatteryManager.BATTERY_STATUS_CHARGING,
+                        BatteryManager.BATTERY_PLUGGED_AC, 1500, 6.5, 32.0,
+                        BatteryMonitorService.running, isAutoEnabled(app), false, -1,
+                        null, 0, Double.NaN, designCapacity(app), "Low");
+                sb.append(snap.levelText != null && !snap.levelText.isEmpty() ? "✓ Widget snapshot OK\n" : "✗ Widget snapshot failed\n");
+                String json = buildBackupJsonOnWorker(app);
+                BackupCodec.BackupData decoded = BackupCodec.decode(json);
+                sb.append(decoded != null ? "✓ Backup round-trip OK (" + decoded.sessions.size() + " sessions)\n" : "✗ Backup decode failed\n");
+                sb.append(BatteryMonitorService.running ? "✓ Monitor service running" : "○ Monitor service paused");
+            } catch (Exception e) {
+                ok = false;
+                sb.append("✗ Self-test failed: ").append(e.getMessage());
+            }
+            final boolean passed = ok;
+            final String report = sb.toString();
+            if (callback != null) AppWorker.postMain(() -> callback.onDone(passed, report));
+        });
     }
 
     private static double median(List<Double> vals) {

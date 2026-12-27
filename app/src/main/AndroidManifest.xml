@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="com.lenshub.permission.BRIDGE" />
+
+    <queries>
+        <package android:name="com.lenshub.app" />
+    </queries>
 
     <application
         android:allowBackup="false"
@@ -35,8 +40,14 @@
         <service android:name=".BatteryMonitorService"
             android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled battery monitoring with a persistent notification: observes charging transitions and charge-counter checkpoints for capacity estimation, and provides charge-target and temperature alerts. Stops when the user disables monitoring." />
+                android:value="User-initiated continuous battery health telemetry with a persistent silent notification: records charging progress, bypass power state, and charge-counter checkpoints for capacity estimation and optional charge/temperature alerts while enabled by the user." />
         </service>
+
+        <provider
+            android:name=".ReportFileProvider"
+            android:authorities="${applicationId}.reports"
+            android:exported="false"
+            android:grantUriPermissions="true" />
 
         <service
             android:name=".MonitorWatchdogJobService"
@@ -114,5 +125,31 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info_dashboard" />
         </receiver>
+
+        <receiver
+            android:name=".LensBridgeReceiver"
+            android:exported="true"
+            android:permission="com.lenshub.permission.BRIDGE">
+            <intent-filter>
+                <action android:name="com.lenshub.action.EXPORT_BACKUP" />
+                <action android:name="com.lenshub.action.REQUEST_SUMMARY" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".LensRestoreActivity"
+            android:exported="true"
+            android:permission="com.lenshub.permission.BRIDGE"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert">
+            <intent-filter>
+                <action android:name="com.lenshub.action.RESTORE_BACKUP" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.lenshub.action.RESTORE_BACKUP" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

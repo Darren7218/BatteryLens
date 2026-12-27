@@ -1,7 +1,7 @@
 package com.darren.batterylens;
 
 import android.Manifest;
-import android.app.NotificationManager;
+import android.app.TimePickerDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -18,28 +18,42 @@ import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
 
-/** Settings tab: restart readiness, backup/restore, widget launcher, thresholds, capacity, diagnostics. */
+/** Settings tab: survival, backups, retention, widgets, Material You, smart alerts, diagnostics. */
 final class SettingsPage {
     private static final int[] CHARGE_TARGETS = {70, 80, 85, 90, 100};
     private static final int[] HEAT_TARGETS = {38, 40, 42, 45};
     private static final int[] LOW_TARGETS = {0, 10, 15, 20, 25};
+    private static final int[] GAMING_HEAT_TARGETS = {0, 38, 40, 42};
+    private static final int[] RETENTION_OPTIONS = {7, 30, 90, 365};
     private static final int[] CAPACITY_PRESETS = {4000, 4500, 4565, 5000, 5500, 6000};
 
     private final UiKit ui;
     private final MainActivity host;
 
     private TextView restartStatusValue;
+    private TextView autoBackupStatus;
     private TextView rawValue;
     private Button notificationsButton;
     private Button batteryOptButton;
     private Button limitButton;
+    private Button quietHoursBtn;
+    private Button chargeByBtn;
     private Switch hotspotSwitch;
+    private Switch bypassSwitch;
+    private Switch bypassNotifySwitch;
     private Switch alertSwitch;
+    private Switch overnightSwitch;
+    private Switch throttleSwitch;
+    private Switch quietSwitch;
+    private Switch chargeBySwitch;
     private LinearLayout chargeTargetBar;
     private LinearLayout heatTargetBar;
     private LinearLayout lowTargetBar;
+    private LinearLayout gamingHeatBar;
+    private LinearLayout retentionBar;
     private LinearLayout themeBar;
     private EditText designCapacityInput;
+    private double cachedMedianOhm = Double.NaN;
     private boolean built;
     private boolean syncingPrefs;
 
@@ -89,6 +103,37 @@ final class SettingsPage {
         backup.addView(restoreBackup, ui.marginTop(10));
         restoreBackup.setOnClickListener(v -> host.requestRestoreBackup());
 
+        autoBackupStatus = ui.textRaw("", 12, ui.secondary, Typeface.NORMAL);
+        backup.addView(autoBackupStatus, ui.marginTop(12));
+        updateAutoBackupStatus();
+        Button pickFolder = ui.ghostButton(R.string.btn_pick_backup_folder);
+        backup.addView(pickFolder, ui.marginTop(8));
+        pickFolder.setOnClickListener(v -> host.pickAutoBackupFolder());
+        Button runAutoNow = ui.ghostButton(R.string.btn_run_auto_backup_now);
+        backup.addView(runAutoNow, ui.marginTop(8));
+        runAutoNow.setOnClickListener(v -> AutoBackupHelper.runNowAsync(host, (ok, note) -> {
+            if (!host.isGone()) {
+                host.toast(note);
+                updateAutoBackupStatus();
+            }
+        }));
+
+        backup.addView(ui.text(R.string.label_history_retention, 12, ui.secondary, Typeface.BOLD), ui.marginTop(14));
+        retentionBar = ui.segmentedBar(
+                new int[]{R.string.window_7d, R.string.window_30d, R.string.window_90d, R.string.window_365d},
+                selectedIndex(AppSettings.retentionDays(host), RETENTION_OPTIONS, 1),
+                idx -> {
+                    if (syncingPrefs) return;
+                    AppSettings.setRetentionDays(host, RETENTION_OPTIONS[idx]);
+                    host.toastRes(R.string.toast_retention_saved);
+                });
+        backup.addView(retentionBar, ui.marginTop(6));
+        Button purgeBtn = ui.ghostButton(R.string.btn_purge_old_data);
+        backup.addView(purgeBtn, ui.marginTop(8));
+        purgeBtn.setOnClickListener(v -> TrendStore.purgeOldData(host, ok -> {
+            if (!host.isGone()) host.toastRes(ok ? R.string.toast_purged_old : R.string.toast_clear_failed);
+        }));
+
         LinearLayout widgets = ui.section(root, R.string.section_widgets, R.string.subtitle_widgets);
         final WidgetSnapshot.WidgetSize[] widgetSizes = {
                 WidgetSnapshot.WidgetSize.COMPACT_2X1,
@@ -122,9 +167,12 @@ final class SettingsPage {
         });
 
         LinearLayout appearance = ui.section(root, R.string.section_appearance, R.string.subtitle_appearance);
+        int[] themeLabels = Build.VERSION.SDK_INT >= 31
+                ? new int[]{R.string.theme_dark, R.string.theme_light, R.string.theme_system, R.string.theme_you}
+                : new int[]{R.string.theme_dark, R.string.theme_light, R.string.theme_system};
         themeBar = ui.segmentedBar(
-                new int[]{R.string.theme_dark, R.string.theme_light, R.string.theme_system},
-                UiKit.themeMode(host), idx -> {
+                themeLabels,
+                Math.min(UiKit.themeMode(host), themeLabels.length - 1), idx -> {
                     if (syncingPrefs) return;
                     if (idx != UiKit.themeMode(host)) {
                         UiKit.setThemeMode(host, idx);
@@ -167,14 +215,7 @@ final class SettingsPage {
         });
 
         LinearLayout activity = ui.section(root, R.string.section_activity_context, R.string.subtitle_activity_context);
-        hotspotSwitch = new Switch(host);
-        hotspotSwitch.setText(R.string.switch_hotspot);
-        hotspotSwitch.setTextSize(15);
-        hotspotSwitch.setTextColor(ui.primary);
-        hotspotSwitch.setTypeface(UiKit.SANS_REGULAR);
-        hotspotSwitch.setMinHeight(ui.dp(48));
-        ui.styleSwitch(hotspotSwitch);
-        hotspotSwitch.setChecked(CalibrationStore.prefs(host).getBoolean("hotspot_marker", false));
+        hotspotSwitch = makeSwitch(R.string.switch_hotspot, CalibrationStore.prefs(host).getBoolean("hotspot_marker", false));
         activity.addView(hotspotSwitch, ui.marginTop(10));
         hotspotSwitch.setOnCheckedChangeListener((v, checked) -> {
             if (syncingPrefs) return;
@@ -182,15 +223,27 @@ final class SettingsPage {
             host.refreshBattery();
         });
 
+        bypassSwitch = makeSwitch(R.string.switch_bypass_mode, CalibrationStore.isBypassModeEnabled(host));
+        activity.addView(bypassSwitch, ui.marginTop(8));
+        bypassSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (syncingPrefs) return;
+            CalibrationStore.setBypassModeEnabled(host, checked);
+            BatteryLensTileService.requestListening(host);
+            host.refreshBattery();
+            BatteryWidgetUpdater.updateAllIfPinnedAsync(host);
+        });
+        bypassNotifySwitch = makeSwitch(R.string.switch_bypass_notify, AppSettings.bypassNotifyEnabled(host));
+        activity.addView(bypassNotifySwitch, ui.marginTop(6));
+        bypassNotifySwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (!syncingPrefs) AppSettings.p(host).edit().putBoolean(AppSettings.KEY_BYPASS_NOTIFY, checked).apply();
+        });
+        activity.addView(ui.text(R.string.bypass_mode_note, 12, ui.secondary, Typeface.NORMAL), ui.marginTop(6));
+        Button batterySettingsBtn = ui.ghostButton(R.string.btn_open_battery_settings);
+        activity.addView(batterySettingsBtn, ui.marginTop(10));
+        batterySettingsBtn.setOnClickListener(v -> host.openBatteryUsageSettings());
+
         LinearLayout alerts = ui.section(root, R.string.section_charge_care, R.string.subtitle_charge_care);
-        alertSwitch = new Switch(host);
-        alertSwitch.setText(R.string.switch_alerts);
-        alertSwitch.setTextSize(15);
-        alertSwitch.setTextColor(ui.primary);
-        alertSwitch.setTypeface(UiKit.SANS_REGULAR);
-        alertSwitch.setMinHeight(ui.dp(48));
-        ui.styleSwitch(alertSwitch);
-        alertSwitch.setChecked(CalibrationStore.prefs(host).getBoolean("alerts", false));
+        alertSwitch = makeSwitch(R.string.switch_alerts, CalibrationStore.prefs(host).getBoolean("alerts", false));
         alerts.addView(alertSwitch, ui.marginTop(10));
         alertSwitch.setOnCheckedChangeListener((v, enabled) -> {
             if (syncingPrefs) return;
@@ -209,6 +262,43 @@ final class SettingsPage {
         lowTargetBar = addThresholdSegmented(alerts, R.string.label_low_reminder, "low_target", 0,
                 new int[]{R.string.off_label, R.string.pct_10, R.string.pct_15, R.string.pct_20, R.string.pct_25},
                 LOW_TARGETS, 0);
+        gamingHeatBar = addThresholdSegmented(alerts, R.string.label_gaming_heat_alert, AppSettings.KEY_GAMING_HEAT, 40,
+                new int[]{R.string.off_label, R.string.temp_38, R.string.temp_40, R.string.temp_42},
+                GAMING_HEAT_TARGETS, 2);
+
+        overnightSwitch = makeSwitch(R.string.switch_overnight_alert, AppSettings.overnightAlertEnabled(host));
+        alerts.addView(overnightSwitch, ui.marginTop(10));
+        overnightSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (!syncingPrefs) AppSettings.p(host).edit().putBoolean(AppSettings.KEY_OVERNIGHT_ALERT, checked).apply();
+        });
+        throttleSwitch = makeSwitch(R.string.switch_throttle_alert, AppSettings.throttleAlertEnabled(host));
+        alerts.addView(throttleSwitch, ui.marginTop(4));
+        throttleSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (!syncingPrefs) AppSettings.p(host).edit().putBoolean(AppSettings.KEY_THROTTLE_ALERT, checked).apply();
+        });
+        quietSwitch = makeSwitch(R.string.switch_quiet_hours, AppSettings.quietHoursEnabled(host));
+        alerts.addView(quietSwitch, ui.marginTop(4));
+        quietSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (!syncingPrefs) AppSettings.p(host).edit().putBoolean(AppSettings.KEY_QUIET_ENABLED, checked).apply();
+        });
+        quietHoursBtn = ui.ghostButton(R.string.btn_quiet_hours_range);
+        quietHoursBtn.setText(quietHoursLabel());
+        alerts.addView(quietHoursBtn, ui.marginTop(6));
+        quietHoursBtn.setOnClickListener(v -> pickQuietHours());
+
+        chargeBySwitch = makeSwitch(R.string.switch_charge_by, AppSettings.chargeByEnabled(host));
+        alerts.addView(chargeBySwitch, ui.marginTop(8));
+        chargeBySwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (!syncingPrefs) AppSettings.p(host).edit().putBoolean(AppSettings.KEY_CHARGE_BY_ENABLED, checked).apply();
+        });
+        chargeByBtn = ui.ghostButton(R.string.btn_charge_by_time);
+        chargeByBtn.setText(chargeByLabel());
+        alerts.addView(chargeByBtn, ui.marginTop(6));
+        chargeByBtn.setOnClickListener(v -> pickChargeByTime());
+
+        Button alertHistoryBtn = ui.ghostButton(R.string.btn_view_alert_history);
+        alerts.addView(alertHistoryBtn, ui.marginTop(10));
+        alertHistoryBtn.setOnClickListener(v -> showAlertHistory());
         alerts.addView(ui.text(R.string.thresholds_note, 12, ui.secondary, Typeface.NORMAL), ui.marginTop(10));
 
         LinearLayout design = ui.section(root, R.string.section_design_capacity, R.string.subtitle_design_capacity);
@@ -273,6 +363,20 @@ final class SettingsPage {
         diagnostics.addView(copy, ui.marginTop(12));
         copy.setOnClickListener(v -> copyDiagnostics());
 
+        Button selfTestBtn = ui.ghostButton(R.string.btn_run_self_test);
+        diagnostics.addView(selfTestBtn, ui.marginTop(10));
+        selfTestBtn.setOnClickListener(v -> CalibrationStore.runSelfTestAsync(host, (ok, report) -> {
+            if (host.isGone()) return;
+            ui.dialogBuilder()
+                    .setTitle(ok ? R.string.dialog_self_test_pass : R.string.dialog_self_test_fail)
+                    .setMessage(report)
+                    .setPositiveButton(R.string.done_label, null).show();
+        }));
+
+        Button crashBtn = ui.ghostButton(R.string.btn_view_crash_logs);
+        diagnostics.addView(crashBtn, ui.marginTop(10));
+        crashBtn.setOnClickListener(v -> showCrashLogs());
+
         Button resetCal = ui.ghostButton(R.string.btn_reset_forecast_cal);
         diagnostics.addView(resetCal, ui.marginTop(10));
         resetCal.setOnClickListener(v -> ui.dialogBuilder()
@@ -287,10 +391,118 @@ final class SettingsPage {
                     host.toastRes(R.string.toast_forecast_cal_reset);
                 }).show());
 
+        Button whatsNew = ui.ghostButton(R.string.btn_whats_new);
+        diagnostics.addView(whatsNew, ui.marginTop(10));
+        whatsNew.setOnClickListener(v -> host.showWhatsNew());
+
         ui.section(root, R.string.section_useful_estimates, R.string.useful_estimates_body);
         TextView footer = ui.text(R.string.settings_footer, 12, ui.secondary, Typeface.NORMAL);
         footer.setGravity(Gravity.CENTER);
         root.addView(footer, ui.marginTop(20));
+
+        TrendStore.requestStressAndResistance(host, (stress, res) -> {
+            cachedMedianOhm = BatteryHealthAnalysis.medianOhm(res);
+            if (!host.isGone() && built && host.getSelectedPage() == 3) {
+                renderDiagnostics(host.getLastReadings(), host.getCachedEstimate());
+            }
+        });
+    }
+
+    private Switch makeSwitch(int labelRes, boolean checked) {
+        Switch s = new Switch(host);
+        s.setText(labelRes);
+        s.setTextSize(15);
+        s.setTextColor(ui.primary);
+        s.setTypeface(UiKit.SANS_REGULAR);
+        s.setMinHeight(ui.dp(48));
+        ui.styleSwitch(s);
+        s.setChecked(checked);
+        return s;
+    }
+
+    private String quietHoursLabel() {
+        return ui.str(R.string.btn_quiet_hours_range_fmt,
+                AppSettings.formatMinutesOfDay(AppSettings.quietStartMin(host)),
+                AppSettings.formatMinutesOfDay(AppSettings.quietEndMin(host)));
+    }
+
+    private String chargeByLabel() {
+        return ui.str(R.string.btn_charge_by_time_fmt,
+                AppSettings.chargeByTarget(host),
+                AppSettings.formatMinutesOfDay(AppSettings.chargeByMinOfDay(host)));
+    }
+
+    private void pickQuietHours() {
+        int start = AppSettings.quietStartMin(host);
+        new TimePickerDialog(host, (view, sh, sm) -> {
+            int startMin = sh * 60 + sm;
+            int end = AppSettings.quietEndMin(host);
+            new TimePickerDialog(host, (v2, eh, em) -> {
+                int endMin = eh * 60 + em;
+                AppSettings.p(host).edit()
+                        .putInt(AppSettings.KEY_QUIET_START_MIN, startMin)
+                        .putInt(AppSettings.KEY_QUIET_END_MIN, endMin)
+                        .apply();
+                if (quietHoursBtn != null) quietHoursBtn.setText(quietHoursLabel());
+            }, end / 60, end % 60, true).show();
+        }, start / 60, start % 60, true).show();
+    }
+
+    private void pickChargeByTime() {
+        int cur = AppSettings.chargeByMinOfDay(host);
+        new TimePickerDialog(host, (view, h, m) -> {
+            AppSettings.p(host).edit().putInt(AppSettings.KEY_CHARGE_BY_MIN, h * 60 + m).apply();
+            if (chargeByBtn != null) chargeByBtn.setText(chargeByLabel());
+        }, cur / 60, cur % 60, true).show();
+    }
+
+    private void showAlertHistory() {
+        CalibrationStore.requestAlertHistoryAsync(host, entries -> {
+            if (host.isGone()) return;
+            String body;
+            if (entries.isEmpty()) {
+                body = ui.str(R.string.alert_history_empty);
+            } else {
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < entries.size(); i++) {
+                    AlertRules.AlertEntry e = entries.get(i);
+                    sb.append(ui.formatShortDate(e.timeMs)).append(" · ").append(e.title)
+                            .append('\n').append(e.message);
+                    if (i + 1 < entries.size()) sb.append("\n\n");
+                }
+                body = sb.toString();
+            }
+            ui.dialogBuilder()
+                    .setTitle(R.string.dialog_alert_history_title)
+                    .setMessage(body)
+                    .setNegativeButton(R.string.btn_clear, (d, w) -> CalibrationStore.clearAlertHistoryAsync(host, null))
+                    .setPositiveButton(R.string.done_label, null).show();
+        });
+    }
+
+    private void showCrashLogs() {
+        String text = CrashLogger.read(host);
+        ui.dialogBuilder()
+                .setTitle(R.string.dialog_crash_logs_title)
+                .setMessage(text.isEmpty() ? ui.str(R.string.crash_logs_empty) : text)
+                .setNegativeButton(R.string.btn_clear, (d, w) -> {
+                    CrashLogger.clear(host);
+                    renderDiagnostics(host.getLastReadings(), host.getCachedEstimate());
+                })
+                .setPositiveButton(R.string.done_label, null).show();
+    }
+
+    private void updateAutoBackupStatus() {
+        if (autoBackupStatus == null) return;
+        String uri = AppSettings.autoBackupTreeUri(host);
+        if (uri == null || uri.isEmpty()) {
+            autoBackupStatus.setText(R.string.auto_backup_not_configured);
+        } else {
+            long last = AppSettings.autoBackupLastMs(host);
+            autoBackupStatus.setText(last > 0L
+                    ? ui.str(R.string.auto_backup_last_fmt, ui.formatShortDate(last))
+                    : ui.str(R.string.auto_backup_ready));
+        }
     }
 
     void syncDesignCapacityInput() {
@@ -309,7 +521,15 @@ final class SettingsPage {
                 limitButton.setText(chargeLimitButtonText(CalibrationStore.chosenChargeLimit(host)));
             }
             if (hotspotSwitch != null) hotspotSwitch.setChecked(p.getBoolean("hotspot_marker", false));
+            if (bypassSwitch != null) bypassSwitch.setChecked(CalibrationStore.isBypassModeEnabled(host));
+            if (bypassNotifySwitch != null) bypassNotifySwitch.setChecked(AppSettings.bypassNotifyEnabled(host));
             if (alertSwitch != null) alertSwitch.setChecked(p.getBoolean("alerts", false));
+            if (overnightSwitch != null) overnightSwitch.setChecked(AppSettings.overnightAlertEnabled(host));
+            if (throttleSwitch != null) throttleSwitch.setChecked(AppSettings.throttleAlertEnabled(host));
+            if (quietSwitch != null) quietSwitch.setChecked(AppSettings.quietHoursEnabled(host));
+            if (quietHoursBtn != null) quietHoursBtn.setText(quietHoursLabel());
+            if (chargeBySwitch != null) chargeBySwitch.setChecked(AppSettings.chargeByEnabled(host));
+            if (chargeByBtn != null) chargeByBtn.setText(chargeByLabel());
             if (chargeTargetBar != null) {
                 ui.updateSegmentedBar(chargeTargetBar, selectedIndex(p.getInt("charge_target", 80), CHARGE_TARGETS, 1));
             }
@@ -319,9 +539,16 @@ final class SettingsPage {
             if (lowTargetBar != null) {
                 ui.updateSegmentedBar(lowTargetBar, selectedIndex(p.getInt("low_target", 0), LOW_TARGETS, 0));
             }
-            if (themeBar != null) {
-                ui.updateSegmentedBar(themeBar, UiKit.themeMode(host));
+            if (gamingHeatBar != null) {
+                ui.updateSegmentedBar(gamingHeatBar, selectedIndex(AppSettings.gamingHeatTarget(host), GAMING_HEAT_TARGETS, 2));
             }
+            if (retentionBar != null) {
+                ui.updateSegmentedBar(retentionBar, selectedIndex(AppSettings.retentionDays(host), RETENTION_OPTIONS, 1));
+            }
+            if (themeBar != null) {
+                ui.updateSegmentedBar(themeBar, Math.min(UiKit.themeMode(host), themeBar.getChildCount() - 1));
+            }
+            updateAutoBackupStatus();
         } finally {
             syncingPrefs = false;
         }
@@ -348,68 +575,8 @@ final class SettingsPage {
     void renderDiagnostics(BatteryReadings r, CalibrationStore.Estimate estimate) {
         if (!built) return;
         updateRestartStatus();
-        if (r == null) {
-            rawValue.setText(R.string.diagnostics_unavail);
-            return;
-        }
-        float design = CalibrationStore.designCapacity(host);
-        Double snapshotFcc = r.hasUsableCounter() && r.soc >= 10 && r.soc <= 100
-                ? (r.chargeUah / 1000.0) / (r.soc / 100.0) : null;
-        double tempC = r.temperatureC();
-        double powerW = r.batterySidePowerW();
-        String model = Build.MODEL == null ? "Unknown" : Build.MODEL;
-
-        StringBuilder raw = new StringBuilder();
-        raw.append("Model              ").append(model).append('\n');
-        raw.append("Android            ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
-        raw.append("Battery level      ").append(r.soc < 0 ? ui.str(R.string.dash_placeholder) : ui.one.format(r.soc) + "%").append('\n');
-        raw.append("Status             ").append(host.statusName(r.status)).append('\n');
-        raw.append("Power source       ").append(host.plugName(r.plugged)).append('\n');
-        raw.append("Android health     ").append(host.healthName(r.health)).append('\n');
-        raw.append("Temperature        ").append(Double.isNaN(tempC) ? ui.str(R.string.dash_placeholder) : ui.one.format(tempC) + " °C").append('\n');
-        raw.append("Voltage            ").append(r.voltageMv == Integer.MIN_VALUE ? ui.str(R.string.dash_placeholder) : ui.one.format(r.voltageMv / 1000.0) + " V").append('\n');
-        raw.append("Charge counter     ").append(r.hasUsableCounter() ? ui.zero.format(r.chargeUah / 1000.0) + " mAh" : "Unsupported").append('\n');
-        raw.append("Current now        ").append(r.currentNowUa == Integer.MIN_VALUE ? "Unsupported" : ui.one.format(r.currentNowUa / 1000.0) + " mA").append('\n');
-        raw.append("Average current    ").append(r.currentAvgUa == Integer.MIN_VALUE ? "Unsupported" : ui.one.format(r.currentAvgUa / 1000.0) + " mA").append('\n');
-        raw.append("Battery-side power ").append(Double.isNaN(powerW) ? "Unsupported" : ui.one.format(powerW) + " W").append('\n');
-        ChargeSpeed.Tier speedTier = r.chargeSpeedTier();
-        raw.append("Charging speed     ").append(r.isPlugged() && speedTier != ChargeSpeed.Tier.NONE
-                ? ChargeSpeed.shortLabel(speedTier) : ui.str(R.string.dash_placeholder)).append('\n');
-        double negotiatedMaxW = r.negotiatedChargerMaxW();
-        raw.append("Negotiated max     ").append(Double.isFinite(negotiatedMaxW)
-                ? ui.one.format(negotiatedMaxW) + " W" : "Not exposed").append('\n');
-        raw.append("Energy counter     ").append(r.energyNwh == Long.MIN_VALUE ? "Unsupported" : ui.one.format(r.energyNwh / 1_000_000.0) + " mWh").append('\n');
-        raw.append("Cycle count        ").append(r.cycles >= 0 ? r.cycles : "Unsupported").append('\n');
-        if (Build.VERSION.SDK_INT >= 34) {
-            raw.append("Charging policy    ").append(r.chargingStatusExtra >= 0 ? r.chargingStatusExtra : "Unavailable").append('\n');
-        }
-        if (Build.VERSION.SDK_INT >= 36) {
-            raw.append("Capacity level     ").append(host.capacityLevelName(r.capacityLevelExtra)).append('\n');
-        }
-        raw.append("Charge time left   ").append(ui.formatDuration(r.chargeTimeMs)).append('\n');
-        raw.append("Device SoH         No stable public API used\n");
-        raw.append("Rated baseline     ").append(design > 0 ? ui.zero.format(design) + " mAh" : "Not set").append('\n');
-        raw.append("Checked FCC        ").append(estimate != null && estimate.fccMah != null
-                ? ui.zero.format(estimate.fccMah) + " mAh / " + estimate.usedCount + " sessions" : "Not ready").append('\n');
-        raw.append("Fit variability    ").append(estimate != null && Double.isFinite(estimate.relativeMad)
-                ? ui.one.format(estimate.relativeMad * 100) + "%" : "Unavailable").append('\n');
-        raw.append("Snapshot FCC       ").append(snapshotFcc != null ? ui.zero.format(snapshotFcc) + " mAh" : "Unavailable").append('\n');
-        raw.append("Measurement limit  ").append(chargeLimitLabel(CalibrationStore.chosenChargeLimit(host))).append('\n');
-        raw.append("Auto calibration   ").append(CalibrationStore.isAutoEnabled(host) ? "On" : "Off").append('\n');
-        raw.append("Cycle source       ").append(r.cycleSource).append('\n');
-        raw.append("Observed cycles    ").append(CalibrationStore.observedCycles(host)).append('\n');
-        raw.append("Monitor running    ").append(BatteryMonitorService.running).append('\n');
-        NotificationManager nm = (NotificationManager) host.getSystemService(Context.NOTIFICATION_SERVICE);
-        PowerManager pm = (PowerManager) host.getSystemService(Context.POWER_SERVICE);
-        raw.append("Notifications      ").append(nm != null && nm.areNotificationsEnabled()).append('\n');
-        raw.append("Power saving       ").append(pm != null && pm.isPowerSaveMode()).append('\n');
-        raw.append("Battery exemption  ").append(pm != null && pm.isIgnoringBatteryOptimizations(host.getPackageName()));
-        String exitNote = CalibrationStore.lastProcessExitNote(host);
-        if (!exitNote.isEmpty()) raw.append("\nLast process exit  ").append(exitNote);
-        raw.append("\nOn-device model    ").append(BatteryForecaster.statusLabel());
-        raw.append("\nForecast accuracy  ").append(ForecastCalibrator.diagnosticsSummary(host));
-        raw.append("\n\nReadable cycle probes\n").append(CycleReader.cached().details);
-        rawValue.setText(raw.toString());
+        updateAutoBackupStatus();
+        rawValue.setText(BatteryDiagnostics.build(host, ui, r, estimate, cachedMedianOhm));
     }
 
     private String chargeLimitLabel(int value) {
@@ -469,7 +636,7 @@ final class SettingsPage {
             return;
         }
         renderDiagnostics(host.getLastReadings(), host.getCachedEstimate());
-        String text = "BatteryLens 3.4 diagnostics\n" + rawValue.getText()
+        String text = "BatteryLens 3.5 diagnostics\n" + rawValue.getText()
                 + "\nLast calibration note  " + CalibrationStore.lastNote(host);
         clipboard.setPrimaryClip(ClipData.newPlainText("BatteryLens diagnostics", text));
         host.toastRes(R.string.toast_diagnostics_copied);

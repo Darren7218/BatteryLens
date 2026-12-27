@@ -1,25 +1,27 @@
 package com.darren.batterylens;
 
 import android.content.Context;
-import android.os.Build;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+
 import java.util.Collections;
 import java.util.List;
 
-/** Serialized storage queue with fast in-memory throttling before touching IPC or SQLite. */
+/** Serialized storage queue with fast in-memory throttling, resistance sampling, and bypass cache. */
 final class TrendStore {
-    static final long RETENTION_MS = 7 * 24 * 60 * 60_000L;
+    static final long RETENTION_MS = 30L * 24 * 60 * 60_000L;
     private static TrendRepository repository; // AppWorker-only.
     private static TrendPoint last; // AppWorker-only.
     private static volatile long revision;
+    private static volatile long bypass24hMsCache;
 
     // Fast-path filter fields to avoid Binder IPC and Runnable allocations between 5-minute samples.
     private static volatile long fastLastElapsed = Long.MIN_VALUE;
     private static volatile boolean fastLastPlugged;
     private static volatile boolean fastLastInteractive;
     private static volatile boolean fastLastHotspot;
+    private static volatile boolean fastLastBypass;
     private static volatile int cachedBootCount = Integer.MIN_VALUE;
     private static long lastBgForecastElapsed = Long.MIN_VALUE; // AppWorker-only.
     private static double lastBgForecastSoc = Double.NaN; // AppWorker-only.
@@ -28,6 +30,8 @@ final class TrendStore {
     interface InsightsCallback { void onInsights(InsightAnalysis analysis, long revision); }
     interface InsightsForecastCallback { void onResult(InsightAnalysis analysis, BatteryForecaster.Forecast forecast, long revision); }
     interface ClearCallback { void onCleared(boolean success); }
+    interface StressCallback { void onStress(List<BatteryHealthAnalysis.DailyStress> series, List<BatteryHealthAnalysis.ResistanceSample> resistance); }
+    interface GamingCallback { void onGaming(List<GamingSessionTracker.GamingSession> sessions); }
 
     static TrendRepository repository(Context c) {
         if (repository == null) repository = new TrendRepository(c.getApplicationContext());
@@ -35,6 +39,7 @@ final class TrendStore {
     }
 
     static long revision() { return revision; }
+    static long cachedBypass24hMs() { return bypass24hMsCache; }
 
     static int bootCount(Context c) {
         int b = cachedBootCount;
@@ -58,13 +63,15 @@ final class TrendStore {
         if (r == null) return;
         long elapsed = SystemClock.elapsedRealtime();
         boolean plugged = r.isPlugged();
+        boolean bypass = CalibrationStore.isBypassActive(c, r);
         long prevElapsed = fastLastElapsed;
         if (prevElapsed != Long.MIN_VALUE
                 && elapsed >= prevElapsed
                 && elapsed - prevElapsed < TrendSamplingPolicy.SAMPLE_MS
                 && plugged == fastLastPlugged
                 && interactive == fastLastInteractive
-                && hotspot == fastLastHotspot) {
+                && hotspot == fastLastHotspot
+                && bypass == fastLastBypass) {
             return;
         }
 
@@ -72,7 +79,8 @@ final class TrendStore {
         long now = System.currentTimeMillis();
         int boot = bootCount(app);
         TrendPoint point = new TrendPoint(now, elapsed, boot, r.soc, r.currentNowMa(),
-                r.temperatureC(), plugged, interactive, screenKnown, hotspot, r.signedBatteryPowerW());
+                r.temperatureC(), plugged, interactive, screenKnown, hotspot,
+                r.signedBatteryPowerW(), r.voltageMv, bypass);
         AppWorker.execute(() -> observeOnWorker(app, point));
     }
 
@@ -82,11 +90,37 @@ final class TrendStore {
         try {
             TrendRepository db = repository(app);
             if (last == null) last = db.latest();
-            if (!TrendSamplingPolicy.shouldRecord(last, point)) {
-                if (last != null) syncFastFilter(last);
+            TrendPoint prev = last;
+
+            // Detect internal resistance ΔV/ΔI whenever a sharp plug/unplug transition occurs.
+            if (prev != null && prev.plugged != point.plugged && prev.boot == point.boot) {
+                BatteryHealthAnalysis.ResistanceSample rs = BatteryHealthAnalysis.estimateResistance(
+                        point.time, prev.voltageMv, point.voltageMv,
+                        prev.currentMa, point.currentMa,
+                        point.elapsed - prev.elapsed, true, point.soc, point.temperatureC);
+                if (rs != null) {
+                    db.appendResistanceSample(rs);
+                }
+            }
+
+            boolean forceBypassChange = prev != null && prev.bypassActive != point.bypassActive;
+            if (!forceBypassChange && !TrendSamplingPolicy.shouldRecord(prev, point)) {
+                if (prev != null) syncFastFilter(prev);
                 return;
             }
-            db.add(point, point.time - RETENTION_MS, point.time);
+            int days = AppSettings.retentionDays(app);
+            long earliest = point.time - (days * 86_400_000L);
+            db.add(point, earliest, point.time, AppSettings.maxPointsForRetention(days));
+
+            // Persist finished gaming segments whenever screen turns off or charger unplugs.
+            if (prev != null && prev.plugged && prev.interactive && (!point.plugged || !point.interactive)) {
+                List<TrendPoint> recent = db.points(point.time, 12L * 3_600_000L);
+                List<GamingSessionTracker.GamingSession> derived = GamingSessionTracker.extractFromTrends(recent);
+                for (GamingSessionTracker.GamingSession gs : derived) {
+                    db.upsertGamingSession(gs);
+                }
+            }
+
             last = point;
             syncFastFilter(point);
             revision++;
@@ -101,13 +135,15 @@ final class TrendStore {
         fastLastPlugged = p.plugged;
         fastLastInteractive = p.interactive;
         fastLastHotspot = p.hotspotMarked;
+        fastLastBypass = p.bypassActive;
     }
 
     static void requestPoints(Context c, long windowMs, PointsCallback callback) {
         Context app = c.getApplicationContext();
         AppWorker.execute(() -> {
             List<TrendPoint> points;
-            try { points = repository(app).points(System.currentTimeMillis(), Math.min(windowMs, RETENTION_MS)); }
+            long maxWindow = Math.max(RETENTION_MS, AppSettings.retentionMs(app));
+            try { points = repository(app).points(System.currentTimeMillis(), Math.min(windowMs, maxWindow)); }
             catch (RuntimeException ignored) { points = Collections.emptyList(); }
             final List<TrendPoint> result = points;
             long snapshotRevision = revision;
@@ -122,6 +158,7 @@ final class TrendStore {
             InsightAnalysis analysis;
             try { analysis = new InsightAnalysis(repository(app).points(now, 24 * 3_600_000L), now); }
             catch (RuntimeException ignored) { analysis = new InsightAnalysis(Collections.emptyList(), now); }
+            bypass24hMsCache = analysis.bypassMs;
             InsightAnalysis result = analysis;
             long snapshotRevision = revision;
             AppWorker.postMain(() -> callback.onInsights(result, snapshotRevision));
@@ -136,12 +173,69 @@ final class TrendStore {
             try { points = repository(app).points(now, 24 * 3_600_000L); }
             catch (RuntimeException ignored) { points = Collections.emptyList(); }
             InsightAnalysis analysis = new InsightAnalysis(points, now);
+            bypass24hMsCache = analysis.bypassMs;
             int chosen = CalibrationStore.chosenChargeLimit(app);
             int limit = chosen > 0 ? chosen : CalibrationStore.learnedChargeLimit(app);
             BatteryForecaster.Forecast forecast = BatteryForecaster.forecast(
                     app, points, liveReadings, CalibrationStore.observedCycles(app), limit);
             long snapshotRevision = revision;
             AppWorker.postMain(() -> callback.onResult(analysis, forecast, snapshotRevision));
+        });
+    }
+
+    static void requestStressAndResistance(Context c, StressCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            List<BatteryHealthAnalysis.DailyStress> stress;
+            List<BatteryHealthAnalysis.ResistanceSample> resistance;
+            try {
+                TrendRepository db = repository(app);
+                List<TrendPoint> pts = db.points(System.currentTimeMillis(), 30L * 86_400_000L);
+                stress = BatteryHealthAnalysis.computeDailyStressSeries(pts, 30);
+                resistance = db.loadResistanceSamples();
+            } catch (RuntimeException ignored) {
+                stress = Collections.emptyList();
+                resistance = Collections.emptyList();
+            }
+            List<BatteryHealthAnalysis.DailyStress> sOut = stress;
+            List<BatteryHealthAnalysis.ResistanceSample> rOut = resistance;
+            AppWorker.postMain(() -> callback.onStress(sOut, rOut));
+        });
+    }
+
+    static void requestGamingSessions(Context c, GamingCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            List<GamingSessionTracker.GamingSession> merged;
+            try {
+                TrendRepository db = repository(app);
+                List<GamingSessionTracker.GamingSession> stored = db.loadGamingSessions();
+                List<TrendPoint> recent = db.points(System.currentTimeMillis(), 7L * 86_400_000L);
+                List<GamingSessionTracker.GamingSession> derived = GamingSessionTracker.extractFromTrends(recent);
+                merged = GamingSessionTracker.merge(stored, derived);
+            } catch (RuntimeException ignored) {
+                merged = Collections.emptyList();
+            }
+            List<GamingSessionTracker.GamingSession> out = merged;
+            AppWorker.postMain(() -> callback.onGaming(out));
+        });
+    }
+
+    static void purgeOldData(Context c, ClearCallback callback) {
+        Context app = c.getApplicationContext();
+        AppWorker.execute(() -> {
+            boolean ok;
+            try {
+                int days = AppSettings.retentionDays(app);
+                long earliest = System.currentTimeMillis() - days * 86_400_000L;
+                repository(app).purgeOlderThan(earliest, AppSettings.maxPointsForRetention(days));
+                revision++;
+                ok = true;
+            } catch (RuntimeException ignored) {
+                ok = false;
+            }
+            boolean done = ok;
+            if (callback != null) AppWorker.postMain(() -> callback.onCleared(done));
         });
     }
 
@@ -172,6 +266,7 @@ final class TrendStore {
                 repository(app).clear();
                 last = null;
                 fastLastElapsed = Long.MIN_VALUE;
+                bypass24hMsCache = 0L;
                 lastBgForecastElapsed = Long.MIN_VALUE;
                 lastBgForecastSoc = Double.NaN;
                 revision++;

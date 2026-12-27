@@ -253,4 +253,55 @@ public class WidgetSnapshotTest {
         assertEquals("SUPER FAST", superFast.shortBadge);
         assertEquals("SUPER FAST · AC", superFast.fullBadge);
     }
+
+    @Test
+    public void buildBypassChargingProducesBlueBypassBadge() {
+        WidgetSnapshot bypass = WidgetSnapshot.build(
+                52.0,
+                BatteryManager.BATTERY_STATUS_NOT_CHARGING,
+                BatteryManager.BATTERY_PLUGGED_AC,
+                0.0,
+                0.0,
+                34.2,
+                true,
+                true,
+                false,
+                -1,
+                4380.0,
+                4,
+                0.02,
+                4565f,
+                "Consistent",
+                Double.NaN,
+                -1L,
+                true);
+        assertEquals("BYPASS", bypass.shortBadge);
+        assertEquals("BYPASS · AC", bypass.fullBadge);
+        assertEquals(WidgetSnapshot.Tone.BLUE, bypass.stateTone);
+        assertEquals("Bypass · direct USB power · Health 95.9%", bypass.footerText);
+        assertEquals("Bypass · Health 96%", bypass.squareFooter);
+
+        WidgetSnapshot idleWithBypass24h = WidgetSnapshot.build(
+                64.0,
+                BatteryManager.BATTERY_STATUS_DISCHARGING,
+                0,
+                -280.0,
+                1.1,
+                31.0,
+                true,
+                true,
+                false,
+                -1,
+                4380.0,
+                4,
+                0.02,
+                4565f,
+                "Consistent",
+                Double.NaN,
+                -1L,
+                false,
+                75 * 60_000L);
+        assertTrue(idleWithBypass24h.footerText.contains("Bypass 1h 15m"));
+        assertTrue(idleWithBypass24h.wideSecondary.contains("Byp 1h 15m"));
+    }
 }

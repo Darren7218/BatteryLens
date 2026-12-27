@@ -1,29 +1,24 @@
 package com.darren.batterylens;
 
-import android.Manifest;
-import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
-import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
+import android.os.StrictMode;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.TouchDelegate;
@@ -41,27 +36,19 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Activity shell coordinating lifecycle, system insets, lazy tab pages, and SAF exports/restores. */
+/** Activity shell coordinating lifecycle, system insets, responsive two-pane tabs, and helpers. */
 public class MainActivity extends Activity {
     static final String KEY_NOTIF_PROMPTED = "notif_prompted_v1";
     static final String ACTION_OPEN_TRENDS = "com.darren.batterylens.OPEN_TRENDS";
     static final String ACTION_OPEN_SESSIONS = "com.darren.batterylens.OPEN_SESSIONS";
     static final String ACTION_OPEN_SETTINGS = "com.darren.batterylens.OPEN_SETTINGS";
-    private static final int REQ_EXPORT_CSV = 77;
-    private static final int REQ_EXPORT_BACKUP = 78;
-    private static final int REQ_RESTORE_BACKUP = 79;
-    private static final int MAX_BACKUP_BYTES = 2 * 1024 * 1024;
 
     private UiKit ui;
+    private MainExportHelper exportHelper;
+    private MainPermissionsHelper permissionsHelper;
     private OverviewPage overviewPage;
     private TrendsPage trendsPage;
     private SessionsPage sessionsPage;
@@ -79,16 +66,14 @@ public class MainActivity extends Activity {
     private long lastHistoryRevision = -1L;
     private float lastHistoryDesign = Float.NaN;
     private boolean historyLoading;
+    private boolean twoPane;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean receiverRegistered;
     private boolean visible;
-    private boolean awaitingDocumentPicker;
     private long lastUiObservation;
     private int selectedPage;
     private int lastChipState;
-    private String pendingExportText;
-    private boolean pendingBackupExport;
     private BatteryReadings lastReadings;
 
     private final Runnable monitorUiListener = () -> {
@@ -120,11 +105,21 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashLogger.install(this);
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            StrictMode.setThreadPolicy(new StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build());
+            StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects().detectLeakedSqlLiteObjects().penaltyLog().build());
+        }
         ui = new UiKit(this);
+        exportHelper = new MainExportHelper(this, ui);
+        permissionsHelper = new MainPermissionsHelper(this, ui);
         overviewPage = new OverviewPage(ui, this);
         trendsPage = new TrendsPage(ui, this);
         sessionsPage = new SessionsPage(ui, this);
         settingsPage = new SettingsPage(ui, this);
+        twoPane = getResources().getConfiguration().screenWidthDp >= 720;
 
         if (!BatteryMonitorService.running && !CalibrationStore.isAutoEnabled(this)) {
             AppWorker.execute(() -> CalibrationStore.breakCycleContinuity(getApplicationContext()));
@@ -132,8 +127,8 @@ public class MainActivity extends Activity {
         seedDesignCapacityIfNeeded();
         if (savedInstanceState != null) {
             selectedPage = savedInstanceState.getInt("page", 0);
-            pendingExportText = savedInstanceState.getString("csv");
-            pendingBackupExport = savedInstanceState.getBoolean("backupExport", false);
+            exportHelper.pendingExportText = savedInstanceState.getString("csv");
+            exportHelper.pendingBackupExport = savedInstanceState.getBoolean("backupExport", false);
             sessionsPage.sessionFilter = savedInstanceState.getInt("filter", 0);
             trendsPage.trendMetric = savedInstanceState.getInt("metric", 0);
             trendsPage.trendHours = savedInstanceState.getInt("hours", 6);
@@ -147,6 +142,9 @@ public class MainActivity extends Activity {
         CalibrationStore.reconcileAutoAsync(this);
         CalibrationStore.recordProcessExitInfo(this);
         refreshBattery();
+        if (savedInstanceState == null) {
+            permissionsHelper.maybeShowOnboardingOrWhatsNew();
+        }
     }
 
     @Override
@@ -183,7 +181,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    @SuppressLint("NewApi")
+    @android.annotation.SuppressLint("NewApi")
     private void applySystemBarAppearance(View decor, Window window, boolean light) {
         WindowInsetsController controller = decor != null ? decor.getWindowInsetsController() : window.getInsetsController();
         if (controller != null) {
@@ -193,7 +191,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    @SuppressLint("NewApi")
+    @android.annotation.SuppressLint("NewApi")
     @SuppressWarnings("deprecation")
     private void configureSystemBarsApi30(Window window, View decor, boolean light) {
         window.setDecorFitsSystemWindows(false);
@@ -223,10 +221,10 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         visible = true;
-        awaitingDocumentPicker = false;
+        exportHelper.awaitingDocumentPicker = false;
         BatteryMonitorService.setUiStateListener(monitorUiListener);
         if (CalibrationStore.isAutoEnabled(this) || CalibrationStore.hasActive(this)) {
-            requestNotificationsOnce();
+            permissionsHelper.requestNotificationsOnce();
             if (!BatteryMonitorService.running && !BatteryMonitorService.starting) {
                 BatteryMonitorService.start(this);
             }
@@ -251,11 +249,12 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onStop() {
-        if (!isChangingConfigurations() && !awaitingDocumentPicker
+        if (!isChangingConfigurations() && !exportHelper.awaitingDocumentPicker
                 && !BatteryMonitorService.running && !BatteryMonitorService.starting) {
             CalibrationStore.finishCheckpointAsync(this, "App left foreground without background monitoring");
             AppWorker.execute(() -> CalibrationStore.breakCycleContinuity(getApplicationContext()));
         }
+        SelfMetrics.flush(this);
         releaseHeavyUiCaches();
         super.onStop();
     }
@@ -281,8 +280,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putInt("page", selectedPage);
-        state.putString("csv", pendingExportText);
-        state.putBoolean("backupExport", pendingBackupExport);
+        state.putString("csv", exportHelper.pendingExportText);
+        state.putBoolean("backupExport", exportHelper.pendingBackupExport);
         state.putInt("filter", sessionsPage.sessionFilter);
         state.putInt("metric", trendsPage.trendMetric);
         state.putInt("hours", trendsPage.trendHours);
@@ -305,7 +304,7 @@ public class MainActivity extends Activity {
             return insets;
         });
 
-        int maxContentWidth = ui.dp(640);
+        int maxContentWidth = twoPane ? ui.dp(1040) : ui.dp(640);
         int screenWidthPx = getResources().getDisplayMetrics().widthPixels;
         int constrainedWidth = screenWidthPx > maxContentWidth ? maxContentWidth : ViewGroup.LayoutParams.MATCH_PARENT;
 
@@ -425,7 +424,7 @@ public class MainActivity extends Activity {
     private void ensurePageBuilt(int index) {
         if (built[index]) return;
         built[index] = true;
-        if (index == 0) overviewPage.build(pages[0]);
+        if (index == 0) overviewPage.build(pages[0], twoPane);
         else if (index == 1) trendsPage.build(pages[1]);
         else if (index == 2) sessionsPage.build(pages[2]);
         else settingsPage.build(pages[3]);
@@ -466,196 +465,47 @@ public class MainActivity extends Activity {
         lastHistoryRevision = -1L;
     }
 
-    private void requestNotificationsOnce() {
-        if (Build.VERSION.SDK_INT < 33) return;
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return;
-        SharedPreferences p = CalibrationStore.prefs(this);
-        if (p.getBoolean(KEY_NOTIF_PROMPTED, false)) return;
-        p.edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply();
-        requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
-    }
+    void requestNotifications() { permissionsHelper.requestNotifications(); }
+    boolean areNotificationsAllowed() { return permissionsHelper.areNotificationsAllowed(); }
+    void openNotificationSettings() { permissionsHelper.openNotificationSettings(); }
+    void openAppSettings() { permissionsHelper.openAppSettings(); }
+    void openBatteryOptimizationSettings() { permissionsHelper.openBatteryOptimizationSettings(); }
+    void openBatteryUsageSettings() { permissionsHelper.openBatteryUsageSettings(); }
+    void showWhatsNew() { permissionsHelper.showWhatsNewDialog(); }
 
-    void requestNotifications() {
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            CalibrationStore.prefs(this).edit().putBoolean(KEY_NOTIF_PROMPTED, true).apply();
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
-        }
+    void exportTrends() { exportHelper.exportTrends(); }
+    void exportSessions() { exportHelper.exportSessions(); }
+    void exportFullCsv() { exportHelper.exportFullCsv(); }
+    void exportBackup() { exportHelper.exportBackup(); }
+    void requestRestoreBackup() { exportHelper.requestRestoreBackup(); }
+    void pickAutoBackupFolder() { exportHelper.pickAutoBackupFolder(); }
+    void shareReportCard(CalibrationStore.Session s, String chargerLabel) {
+        exportHelper.shareReportCard(s, chargerLabel);
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == 42 && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        if (requestCode == MainPermissionsHelper.REQ_NOTIFICATIONS
+                && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             BatteryMonitorService.refreshNotification(this);
             refreshBattery();
         }
     }
 
-    boolean areNotificationsAllowed() {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        return nm != null && nm.areNotificationsEnabled();
-    }
-
-    void openNotificationSettings() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
-        } else {
-            openAppSettings();
-        }
-    }
-
-    void openAppSettings() {
-        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
-    }
-
-    void openBatteryOptimizationSettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
-        } catch (RuntimeException ignored) {
-            openAppSettings();
-        }
-    }
-
-    private static String datedFileName(String prefix, String ext) {
-        return prefix + "-" + new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()) + "." + ext;
-    }
-
-    void exportTrends() {
-        TrendStore.requestPoints(this, TrendStore.RETENTION_MS, (points, revision) -> {
-            if (isGone()) return;
-            if (points.isEmpty()) {
-                toastRes(R.string.toast_no_trends);
-                return;
-            }
-            pendingExportText = CsvExports.trends(points);
-            pendingBackupExport = false;
-            awaitingDocumentPicker = true;
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE, datedFileName("BatteryLens-live-readings", "csv")), REQ_EXPORT_CSV);
-        });
-    }
-
-    void exportSessions() {
-        CalibrationStore.requestHistoryAsync(this, (sessions, estimate, rev) -> {
-            if (isGone()) return;
-            if (sessions.isEmpty()) {
-                toastRes(R.string.toast_no_sessions);
-                return;
-            }
-            pendingExportText = CsvExports.sessions(sessions);
-            pendingBackupExport = false;
-            awaitingDocumentPicker = true;
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("text/csv").putExtra(Intent.EXTRA_TITLE, datedFileName("BatteryLens-sessions", "csv")), REQ_EXPORT_CSV);
-        });
-    }
-
-    void exportBackup() {
-        CalibrationStore.exportBackupAsync(this, (ok, json, note) -> {
-            if (isGone()) return;
-            if (!ok || json == null) {
-                toast(note);
-                return;
-            }
-            pendingExportText = json;
-            pendingBackupExport = true;
-            awaitingDocumentPicker = true;
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, datedFileName("BatteryLens-backup", "json")), REQ_EXPORT_BACKUP);
-        });
-    }
-
-    void requestRestoreBackup() {
-        awaitingDocumentPicker = true;
-        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("*/*"), REQ_RESTORE_BACKUP);
-    }
-
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == REQ_RESTORE_BACKUP) {
-            awaitingDocumentPicker = false;
-            if (result != RESULT_OK || data == null || data.getData() == null) return;
-            confirmAndRestoreBackup(data.getData());
-            return;
-        }
-        if (request != REQ_EXPORT_CSV && request != REQ_EXPORT_BACKUP) return;
-        awaitingDocumentPicker = false;
-        final String content = pendingExportText;
-        final boolean isBackup = pendingBackupExport || request == REQ_EXPORT_BACKUP;
-        pendingExportText = null;
-        pendingBackupExport = false;
-        if (result != RESULT_OK || data == null || data.getData() == null || content == null) return;
-        final Uri uri = data.getData();
-        AppWorker.execute(() -> {
-            boolean success = false;
-            try (OutputStream output = getContentResolver().openOutputStream(uri, "wt")) {
-                if (output != null) {
-                    output.write(content.getBytes(StandardCharsets.UTF_8));
-                    success = true;
-                }
-            } catch (Exception ignored) { }
-            final boolean saved = success;
-            AppWorker.postMain(() -> {
-                if (!isGone()) {
-                    toastRes(saved
-                            ? (isBackup ? R.string.toast_backup_exported : R.string.toast_csv_exported)
-                            : (isBackup ? R.string.toast_backup_failed : R.string.toast_file_write_failed));
-                }
-            });
-        });
-    }
-
-    private void confirmAndRestoreBackup(final Uri uri) {
-        String label = uri.getLastPathSegment();
-        if (label == null || label.isEmpty()) label = "BatteryLens-backup.json";
-        ui.dialogBuilder()
-                .setTitle(R.string.dialog_restore_title)
-                .setMessage(ui.str(R.string.dialog_restore_msg, label))
-                .setNegativeButton(R.string.cancel_label, null)
-                .setPositiveButton(R.string.btn_replace_restore, (d, w) -> AppWorker.execute(() -> {
-                    String text = readUriText(uri);
-                    if (text == null) {
-                        AppWorker.postMain(() -> {
-                            if (!isGone()) toast("Could not read backup file");
-                        });
-                        return;
-                    }
-                    CalibrationStore.restoreBackupAsync(MainActivity.this, text, (ok, note) -> {
-                        if (isGone()) return;
-                        toast(note);
-                        if (ok) {
-                            onHistoryCleared();
-                            overviewPage.resetInsightCache();
-                            trendsPage.releaseMemory();
-                            settingsPage.syncFromPrefs();
-                            BatteryWidgetUpdater.updateAllIfPinnedAsync(MainActivity.this);
-                            if (ui.lightMode != UiKit.isLightTheme(MainActivity.this)) {
-                                recreate();
-                                return;
-                            }
-                            refreshBattery();
-                        }
-                    });
-                }))
-                .show();
-    }
-
-    private String readUriText(Uri uri) {
-        try (InputStream is = getContentResolver().openInputStream(uri)) {
-            if (is == null) return null;
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int read;
-            int total = 0;
-            while ((read = is.read(buf)) != -1) {
-                total += read;
-                if (total > MAX_BACKUP_BYTES) return null;
-                out.write(buf, 0, read);
+        exportHelper.handleActivityResult(request, result, data, () -> {
+            onHistoryCleared();
+            overviewPage.resetInsightCache();
+            trendsPage.releaseMemory();
+            settingsPage.syncFromPrefs();
+            BatteryWidgetUpdater.updateAllIfPinnedAsync(MainActivity.this);
+            if (ui.lightMode != UiKit.isLightTheme(MainActivity.this)) {
+                recreate();
+                return;
             }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
-        } catch (Exception ignored) {
-            return null;
-        }
+            refreshBattery();
+        });
     }
 
     void toggleManualSession() {

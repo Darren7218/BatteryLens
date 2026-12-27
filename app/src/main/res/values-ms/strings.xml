@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="header_title">BatteryLens</string>
+    <string name="header_subtitle">CAS · PANTAU · FAHAMI</string>
+    <string name="chip_live">● Aktif</string>
+    <string name="chip_starting">◐ Memulakan</string>
+    <string name="chip_paused">○ Dijeda</string>
+    <string name="tab_overview">Ringkasan</string>
+    <string name="tab_trends">Trend</string>
+    <string name="tab_sessions">Sesi</string>
+    <string name="tab_settings">Tetapan</string>
+    <string name="unavailable_label">Tiada data</string>
+    <string name="done_label">Selesai</string>
+    <string name="cancel_label">Batal</string>
+    <string name="save_label">Simpan</string>
+
+    <string name="eyebrow_right_now">SEKARANG</string>
+    <string name="eyebrow_battery_health">KESIHATAN BATERI</string>
+    <string name="tile_battery_power">Kuasa bateri</string>
+    <string name="tile_temperature">Suhu</string>
+    <string name="tile_current_signed">Arus • bertanda</string>
+    <string name="tile_voltage">Voltan</string>
+    <string name="tile_full_capacity">Kapasiti penuh</string>
+    <string name="tile_repeatability">Ketekalan</string>
+    <string name="tile_lifetime_cycles">Kitaran • peranti</string>
+    <string name="tile_observed_cycles">Kitaran • aplikasi</string>
+    <string name="tile_interactive_drain">Susut skrin hidup</string>
+    <string name="tile_idle_drain">Susut melahu</string>
+
+    <string name="gauge_badge_bypass">CAS PINTASAN</string>
+    <string name="speed_slow">Perlahan</string>
+    <string name="speed_standard">Biasa</string>
+    <string name="speed_fast">Pantas</string>
+    <string name="speed_super_fast">Sangat pantas</string>
+    <string name="speed_bypass">Pintasan</string>
+    <string name="charge_bypass_active">Cas pintasan aktif · kuasa USB terus ke telefon (~0 mA ke bateri)</string>
+    <string name="bypass_observed_fmt">\nKuasa pintasan dikesan: %1$s</string>
+    <string name="daily_stress_score_fmt">\nSkor tekanan: %1$d/100 (%2$s)</string>
+
+    <string name="section_session_monitor">Pemantau sesi</string>
+    <string name="switch_auto_monitor">Pemantauan automatik</string>
+    <string name="btn_start_manual">Mulakan sesi manual</string>
+    <string name="btn_finish_manual">Tamatkan sesi manual</string>
+    <string name="section_cycles">Kitaran bateri</string>
+    <string name="section_charging_time">Masa pengecasan</string>
+    <string name="section_insights">Ringkasan bateri hari ini</string>
+
+    <string name="trends_title">Rentak bateri anda</string>
+    <string name="metric_level">Paras %</string>
+    <string name="metric_current">Arus mA</string>
+    <string name="metric_temp">Suhu °C</string>
+    <string name="metric_power">Kuasa W</string>
+    <string name="btn_export_trends">Eksport bacaan langsung (CSV)</string>
+    <string name="btn_clear_trends">Padam sejarah trend</string>
+
+    <string name="sessions_title">Bateri anda dari semasa ke semasa</string>
+    <string name="section_capacity_trend">Trend kapasiti</string>
+    <string name="section_wear_stress">Haus &amp; tekanan (30h)</string>
+    <string name="section_charger_compare">Perbandingan pengecas</string>
+    <string name="section_gaming_bypass">Permainan &amp; cas pintasan</string>
+    <string name="section_charging_journal">Jurnal pengecasan</string>
+    <string name="filter_all">Semua</string>
+    <string name="filter_eligible">Layak</string>
+    <string name="filter_history">Sejarah</string>
+    <string name="btn_export_sessions">Eksport semua sesi (CSV)</string>
+    <string name="btn_export_full_csv">Eksport sejarah penuh (CSV)</string>
+    <string name="btn_clear_sessions">Padam sejarah penentukuran</string>
+    <string name="dialog_report_card_title">Kad laporan pengecasan</string>
+    <string name="btn_share_report">Kongsi imej</string>
+    <string name="dialog_rename_charger_title">Namakan pengecas / kabel</string>
+
+    <string name="settings_title">Tetapan peribadi</string>
+    <string name="section_bg_survival">Pemantauan latar belakang</string>
+    <string name="btn_battery_opt">Tetapan pengoptimuman bateri</string>
+    <string name="btn_open_app_settings">Buka tetapan aplikasi</string>
+    <string name="btn_notif_enabled">Notifikasi · Aktif</string>
+    <string name="btn_notif_enable">Aktifkan notifikasi</string>
+    <string name="section_backup">Sandaran &amp; pulih</string>
+    <string name="btn_export_backup">Eksport sandaran (.json)</string>
+    <string name="btn_restore_backup">Pulih daripada sandaran</string>
+    <string name="btn_pick_backup_folder">Pilih folder sandaran mingguan</string>
+    <string name="btn_run_auto_backup_now">Jalankan sandaran sekarang</string>
+    <string name="label_history_retention">Tempoh simpanan sejarah</string>
+    <string name="btn_purge_old_data">Buang data lama sekarang</string>
+    <string name="section_appearance">Penampilan</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="theme_light">Cerah</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_you">Dinamik</string>
+    <string name="switch_bypass_mode">Mod cas pintasan permainan</string>
+    <string name="switch_bypass_notify">Maklumkan mula/tamat cas pintasan</string>
+    <string name="btn_open_battery_settings">Buka tetapan bateri Android</string>
+    <string name="section_charge_care">Penjagaan cas</string>
+    <string name="switch_alerts">Aktifkan amaran bateri</string>
+    <string name="switch_overnight_alert">Peringatan cas semalaman</string>
+    <string name="switch_throttle_alert">Amaran pengecas perlahan</string>
+    <string name="switch_quiet_hours">Waktu senyap</string>
+    <string name="switch_charge_by">Peringatan cas mengikut masa</string>
+    <string name="btn_view_alert_history">Lihat sejarah amaran</string>
+    <string name="btn_run_self_test">Jalankan ujian kendiri</string>
+    <string name="btn_view_crash_logs">Lihat log ralat</string>
+    <string name="btn_whats_new">Baharu dalam 3.5</string>
+    <string name="settings_footer">BatteryLens 3.5 · Luar talian\nTiada iklan. Tiada analitik. Data kekal pada telefon ini.</string>
+
+    <string name="status_charging">Mengecas</string>
+    <string name="status_discharging">Menyahcas</string>
+    <string name="status_full">Penuh</string>
+    <string name="status_paused">Cas dijeda</string>
+    <string name="status_unknown">Tidak diketahui</string>
+    <string name="plug_ac">AC</string>
+    <string name="plug_usb">USB</string>
+    <string name="plug_wireless">Wayarles</string>
+    <string name="plug_dock">Dok</string>
+    <string name="plug_battery">Bateri</string>
+</resources>

@@ -31,11 +31,13 @@ final class HealthChartView extends View {
     private final Paint grid = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint area = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint point = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint centerDot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path linePath = new Path();
     private final Path fillPath = new Path();
+    private final Path bandPath = new Path();
     private final RectF readoutBox = new RectF();
     private final SimpleDateFormat dayFormat = new SimpleDateFormat("MMM d", Locale.getDefault());
     private final Date tempDate = new Date();
@@ -43,6 +45,7 @@ final class HealthChartView extends View {
     private final List<Double> health = new ArrayList<>(MAX_POINTS);
     private final List<Double> fccValues = new ArrayList<>(MAX_POINTS);
     private final List<Long> endTimes = new ArrayList<>(MAX_POINTS);
+    private BatteryHealthAnalysis.HealthProjection projection;
     private List<CalibrationStore.Session> lastSessions;
     private float lastDesign = Float.NaN;
     private int lastDays = -1;
@@ -69,6 +72,8 @@ final class HealthChartView extends View {
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
         area.setStyle(Paint.Style.FILL);
+        bandPaint.setStyle(Paint.Style.FILL);
+        bandPaint.setColor(Color.argb(light ? 26 : 34, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)));
         point.setColor(accentColor);
         centerDot.setColor(light ? Color.WHITE : Color.rgb(18, 35, 43));
         label.setColor(light ? Color.rgb(74, 98, 108) : Color.rgb(167, 189, 197));
@@ -119,13 +124,18 @@ final class HealthChartView extends View {
             }
         }
         if (health.isEmpty()) {
+            projection = null;
             setContentDescription("No eligible sessions to chart");
         } else {
+            projection = BatteryHealthAnalysis.projectHealth(sessions, designMah);
             double firstPct = health.get(0);
             double latestPct = health.get(health.size() - 1);
+            String projNote = projection != null && Double.isFinite(projection.monthsTo80)
+                    ? String.format(Locale.getDefault(), " Projected 80 percent in about %.0f months.", projection.monthsTo80)
+                    : "";
             setContentDescription(String.format(Locale.getDefault(),
-                    "Capacity trend chart, %d eligible sessions from %.1f percent to %.1f percent.",
-                    health.size(), firstPct, latestPct));
+                    "Capacity trend chart, %d eligible sessions from %.1f percent to %.1f percent.%s",
+                    health.size(), firstPct, latestPct, projNote));
         }
         invalidate();
     }
@@ -140,12 +150,14 @@ final class HealthChartView extends View {
 
     void releaseMemory() {
         lastSessions = null;
+        projection = null;
         health.clear();
         fccValues.clear();
         endTimes.clear();
         selectedIndex = -1;
         linePath.reset();
         fillPath.reset();
+        bandPath.reset();
         area.setShader(null);
         cachedPlotBottom = -1f;
     }
@@ -220,6 +232,23 @@ final class HealthChartView extends View {
             c.drawText(GUIDE_LABELS[i], left - dp(5), y + dp(4), label);
         }
 
+        if (health.size() >= 3 && projection != null) {
+            bandPath.reset();
+            for (int i = 0; i < health.size(); i++) {
+                float x = left + plotW * i / (health.size() - 1f);
+                double hi = projection.predictedAt(endTimes.get(i)) + projection.bandStdPct;
+                float yHi = yFor(hi, min, max, top, plotH);
+                if (i == 0) bandPath.moveTo(x, yHi);
+                else bandPath.lineTo(x, yHi);
+            }
+            for (int i = health.size() - 1; i >= 0; i--) {
+                float x = left + plotW * i / (health.size() - 1f);
+                double lo = projection.predictedAt(endTimes.get(i)) - projection.bandStdPct;
+                bandPath.lineTo(x, yFor(lo, min, max, top, plotH));
+            }
+            bandPath.close();
+            c.drawPath(bandPath, bandPaint);
+        }
         linePath.reset();
         fillPath.reset();
         float firstX = 0, lastX = 0;

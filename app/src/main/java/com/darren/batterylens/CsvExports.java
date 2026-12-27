@@ -1,6 +1,7 @@
 package com.darren.batterylens;
 
 import java.util.List;
+import java.util.Map;
 
 /** Portable, locale-independent CSV output. Missing readings remain empty cells. */
 final class CsvExports {
@@ -31,6 +32,54 @@ final class CsvExports {
                     .append(s.startVoltageMv > 0 ? s.startVoltageMv : "").append(',')
                     .append(s.endVoltageMv > 0 ? s.endVoltageMv : "").append(',')
                     .append(Double.isFinite(s.peakPowerW) ? s.peakPowerW : "").append('\n');
+        }
+        return csv.toString();
+    }
+
+    static String sessionsFull(
+            List<CalibrationStore.Session> sessions,
+            Map<String, ChargerProfiles.Profile> profiles,
+            List<GamingSessionTracker.GamingSession> gamingSessions) {
+        StringBuilder csv = new StringBuilder(
+                "record_type,start_time_utc_ms,end_time_utc_ms,start_percent,end_percent,duration_ms,"
+                        + "capacity_mah,eligible,avg_power_w,peak_power_w,negotiated_max_w,fast_ms,bypass_ms,"
+                        + "split_low_start_pct,split_low_ms,split_50_80_ms,avg_temp_c,max_temp_c,charger_key,charger_name,source,reason\n");
+        if (sessions != null) {
+            for (CalibrationStore.Session s : sessions) {
+                if (s == null) continue;
+                ChargerProfiles.Profile cp = profiles != null ? profiles.get(s.chargerKey) : null;
+                String chargerName = cp != null ? ChargerProfiles.displayName(cp, ChargerProfiles.plugToken(s.plugType))
+                        : ChargerProfiles.plugToken(s.plugType);
+                csv.append("charge").append(',').append(s.startTime).append(',').append(s.endTime).append(',')
+                        .append(s.startSoc).append(',').append(s.endSoc).append(',').append(s.durationMs()).append(',')
+                        .append(Double.isFinite(s.fccMah) ? s.fccMah : "").append(',').append(s.used).append(',')
+                        .append(Double.isFinite(s.avgPowerW) ? s.avgPowerW : "").append(',')
+                        .append(Double.isFinite(s.peakPowerW) ? s.peakPowerW : "").append(',')
+                        .append(Double.isFinite(s.negotiatedMaxW) ? s.negotiatedMaxW : "").append(',')
+                        .append(s.fastChargeMs).append(',').append(s.bypassChargeMs).append(',')
+                        .append(s.splitLowStartSoc >= 0 ? s.splitLowStartSoc : "").append(',')
+                        .append(s.splitLowMs > 0 ? s.splitLowMs : "").append(',')
+                        .append(s.split50To80Ms > 0 ? s.split50To80Ms : "").append(',')
+                        .append(Double.isFinite(s.avgTempC) ? s.avgTempC : "").append(',')
+                        .append(Double.isFinite(s.maxTemp) ? s.maxTemp : "").append(',')
+                        .append(cell(s.chargerKey)).append(',').append(cell(chargerName)).append(',')
+                        .append(cell(s.source)).append(',').append(cell(s.reason)).append('\n');
+            }
+        }
+        if (gamingSessions != null) {
+            for (GamingSessionTracker.GamingSession g : gamingSessions) {
+                if (g == null) continue;
+                csv.append("gaming").append(',').append(g.startTime).append(',').append(g.endTime).append(',')
+                        .append(Double.isFinite(g.startSoc) ? g.startSoc : "").append(',')
+                        .append(Double.isFinite(g.endSoc) ? g.endSoc : "").append(',')
+                        .append(g.durationMs).append(',').append(',').append(',')
+                        .append(',').append(',').append(',').append(',').append(g.bypassMs).append(',')
+                        .append(',').append(',').append(',')
+                        .append(Double.isFinite(g.avgTempC) ? g.avgTempC : "").append(',')
+                        .append(Double.isFinite(g.peakTempC) ? g.peakTempC : "").append(',')
+                        .append(',').append(',').append("screen_on_plugged").append(',')
+                        .append(cell(String.format(java.util.Locale.US, "bypass %.0f%%", g.bypassPct()))).append('\n');
+            }
         }
         return csv.toString();
     }

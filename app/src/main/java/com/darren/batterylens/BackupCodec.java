@@ -6,10 +6,10 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Portable single-file JSON backup/restore codec for sessions, trends, and user preferences. */
+/** Portable single-file JSON backup/restore codec (v2, backwards-compatible with v1). */
 final class BackupCodec {
     static final String FORMAT_ID = "batterylens-backup";
-    static final int SCHEMA_VERSION = 1;
+    static final int SCHEMA_VERSION = 2;
 
     static final class BackupData {
         float designCapacityMah;
@@ -21,7 +21,19 @@ final class BackupCodec {
         int heatTarget = 42;
         int lowTarget;
         boolean hotspotMarker;
+        boolean bypassMode;
         int themeMode;
+        int retentionDays = AppSettings.DEFAULT_RETENTION_DAYS;
+        boolean quietHoursEnabled;
+        int quietStartMin = AppSettings.DEFAULT_QUIET_START_MIN;
+        int quietEndMin = AppSettings.DEFAULT_QUIET_END_MIN;
+        boolean overnightAlertEnabled = true;
+        boolean throttleAlertEnabled = true;
+        boolean bypassNotifyEnabled;
+        int gamingHeatTarget = 40;
+        boolean chargeByEnabled;
+        int chargeByTarget = 80;
+        int chargeByMin = AppSettings.DEFAULT_CHARGE_BY_MIN;
         float observedCycles;
         long observedSinceMs;
         float forecastScale = 1.0f;
@@ -29,6 +41,9 @@ final class BackupCodec {
         int forecastCheckCount;
         List<CalibrationStore.Session> sessions = new ArrayList<>();
         List<TrendPoint> trends = new ArrayList<>();
+        List<ChargerProfiles.Profile> chargerProfiles = new ArrayList<>();
+        List<GamingSessionTracker.GamingSession> gamingSessions = new ArrayList<>();
+        List<BatteryHealthAnalysis.ResistanceSample> resistanceSamples = new ArrayList<>();
     }
 
     private BackupCodec() { }
@@ -50,7 +65,19 @@ final class BackupCodec {
         settings.put("heatTarget", data.heatTarget);
         settings.put("lowTarget", data.lowTarget);
         settings.put("hotspotMarker", data.hotspotMarker);
+        settings.put("bypassMode", data.bypassMode);
         settings.put("themeMode", data.themeMode);
+        settings.put("retentionDays", data.retentionDays);
+        settings.put("quietHoursEnabled", data.quietHoursEnabled);
+        settings.put("quietStartMin", data.quietStartMin);
+        settings.put("quietEndMin", data.quietEndMin);
+        settings.put("overnightAlertEnabled", data.overnightAlertEnabled);
+        settings.put("throttleAlertEnabled", data.throttleAlertEnabled);
+        settings.put("bypassNotifyEnabled", data.bypassNotifyEnabled);
+        settings.put("gamingHeatTarget", data.gamingHeatTarget);
+        settings.put("chargeByEnabled", data.chargeByEnabled);
+        settings.put("chargeByTarget", data.chargeByTarget);
+        settings.put("chargeByMin", data.chargeByMin);
         root.put("settings", settings);
 
         JSONObject runtime = new JSONObject();
@@ -76,6 +103,46 @@ final class BackupCodec {
             }
         }
         root.put("trends", trendArr);
+
+        JSONArray chargerArr = new JSONArray();
+        if (data.chargerProfiles != null) {
+            for (ChargerProfiles.Profile cp : data.chargerProfiles) {
+                if (cp == null || cp.key.isEmpty()) continue;
+                JSONObject o = new JSONObject();
+                o.put("key", cp.key);
+                o.put("name", cp.customName);
+                o.put("plug", cp.plugType);
+                if (Double.isFinite(cp.negotiatedMaxW) && cp.negotiatedMaxW > 0) o.put("maxW", cp.negotiatedMaxW);
+                o.put("maxMv", cp.maxVoltageMv);
+                o.put("lastSeen", cp.lastSeenMs);
+                chargerArr.put(o);
+            }
+        }
+        root.put("chargerProfiles", chargerArr);
+
+        JSONArray gamingArr = new JSONArray();
+        if (data.gamingSessions != null) {
+            for (GamingSessionTracker.GamingSession gs : data.gamingSessions) {
+                if (gs != null) gamingArr.put(gs.toJson());
+            }
+        }
+        root.put("gamingSessions", gamingArr);
+
+        JSONArray resArr = new JSONArray();
+        if (data.resistanceSamples != null) {
+            for (BatteryHealthAnalysis.ResistanceSample rs : data.resistanceSamples) {
+                if (rs == null || !Double.isFinite(rs.ohm)) continue;
+                JSONObject o = new JSONObject();
+                o.put("time", rs.timeMs);
+                o.put("ohm", rs.ohm);
+                o.put("dMv", rs.deltaMv);
+                o.put("dMa", rs.deltaMa);
+                if (Double.isFinite(rs.soc)) o.put("soc", rs.soc);
+                if (Double.isFinite(rs.tempC)) o.put("temp", rs.tempC);
+                resArr.put(o);
+            }
+        }
+        root.put("resistanceSamples", resArr);
         return root.toString(2);
     }
 
@@ -107,8 +174,21 @@ final class BackupCodec {
             out.heatTarget = settings.optInt("heatTarget", 42);
             out.lowTarget = settings.optInt("lowTarget", 0);
             out.hotspotMarker = settings.optBoolean("hotspotMarker", false);
+            out.bypassMode = settings.optBoolean("bypassMode", false);
             int tm = settings.optInt("themeMode", 0);
-            out.themeMode = (tm >= 0 && tm <= 2) ? tm : 0;
+            out.themeMode = (tm >= 0 && tm <= 3) ? tm : 0;
+            int rd = settings.optInt("retentionDays", AppSettings.DEFAULT_RETENTION_DAYS);
+            out.retentionDays = (rd == 7 || rd == 30 || rd == 90 || rd == 365) ? rd : AppSettings.DEFAULT_RETENTION_DAYS;
+            out.quietHoursEnabled = settings.optBoolean("quietHoursEnabled", false);
+            out.quietStartMin = settings.optInt("quietStartMin", AppSettings.DEFAULT_QUIET_START_MIN);
+            out.quietEndMin = settings.optInt("quietEndMin", AppSettings.DEFAULT_QUIET_END_MIN);
+            out.overnightAlertEnabled = settings.optBoolean("overnightAlertEnabled", true);
+            out.throttleAlertEnabled = settings.optBoolean("throttleAlertEnabled", true);
+            out.bypassNotifyEnabled = settings.optBoolean("bypassNotifyEnabled", false);
+            out.gamingHeatTarget = settings.optInt("gamingHeatTarget", 40);
+            out.chargeByEnabled = settings.optBoolean("chargeByEnabled", false);
+            out.chargeByTarget = settings.optInt("chargeByTarget", 80);
+            out.chargeByMin = settings.optInt("chargeByMin", AppSettings.DEFAULT_CHARGE_BY_MIN);
         }
 
         JSONObject runtime = root.optJSONObject("runtime");
@@ -136,6 +216,41 @@ final class BackupCodec {
             for (int i = 0; i < trendArr.length(); i++) {
                 TrendPoint p = TrendPoint.fromJson(trendArr.optJSONObject(i));
                 if (p != null) out.trends.add(p);
+            }
+        }
+
+        JSONArray chargerArr = root.optJSONArray("chargerProfiles");
+        if (chargerArr != null) {
+            for (int i = 0; i < chargerArr.length(); i++) {
+                JSONObject o = chargerArr.optJSONObject(i);
+                if (o == null) continue;
+                String key = o.optString("key", "");
+                if (key.isEmpty()) continue;
+                out.chargerProfiles.add(new ChargerProfiles.Profile(
+                        key, o.optString("name", ""), o.optInt("plug", 0),
+                        o.optDouble("maxW", Double.NaN), o.optInt("maxMv", 0),
+                        0, Double.NaN, Double.NaN, Double.NaN, o.optLong("lastSeen", 0L)));
+            }
+        }
+
+        JSONArray gamingArr = root.optJSONArray("gamingSessions");
+        if (gamingArr != null) {
+            for (int i = 0; i < gamingArr.length(); i++) {
+                GamingSessionTracker.GamingSession gs = GamingSessionTracker.GamingSession.fromJson(gamingArr.optJSONObject(i));
+                if (gs != null) out.gamingSessions.add(gs);
+            }
+        }
+
+        JSONArray resArr = root.optJSONArray("resistanceSamples");
+        if (resArr != null) {
+            for (int i = 0; i < resArr.length(); i++) {
+                JSONObject o = resArr.optJSONObject(i);
+                if (o == null) continue;
+                double ohm = o.optDouble("ohm", Double.NaN);
+                if (!Double.isFinite(ohm) || ohm < 0.01 || ohm > 1.50) continue;
+                out.resistanceSamples.add(new BatteryHealthAnalysis.ResistanceSample(
+                        o.optLong("time", 0L), ohm, o.optDouble("dMv", 0.0), o.optDouble("dMa", 0.0),
+                        o.optDouble("soc", Double.NaN), o.optDouble("temp", Double.NaN)));
             }
         }
         return out;

@@ -2,6 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
+def releaseSigningProps = new Properties()
+def releaseSigningFile = rootProject.file('release.signing.properties')
+if (releaseSigningFile.exists()) {
+    releaseSigningFile.withInputStream { releaseSigningProps.load(it) }
+}
+def envStoreFile = System.getenv('BATTERYLENS_STORE_FILE') ?: releaseSigningProps.getProperty('storeFile')
+def envStorePassword = System.getenv('BATTERYLENS_STORE_PASSWORD') ?: releaseSigningProps.getProperty('storePassword')
+def envKeyAlias = System.getenv('BATTERYLENS_KEY_ALIAS') ?: releaseSigningProps.getProperty('keyAlias')
+def envKeyPassword = System.getenv('BATTERYLENS_KEY_PASSWORD') ?: releaseSigningProps.getProperty('keyPassword')
+def hasReleaseKeystore = envStoreFile && envStorePassword && envKeyAlias && envKeyPassword && rootProject.file(envStoreFile).exists()
+
 android {
     namespace 'com.darren.batterylens'
     compileSdk 37
@@ -10,25 +21,36 @@ android {
         applicationId 'com.darren.batterylens'
         minSdk 24
         targetSdk 37
-        versionCode 8
-        versionName '3.4'
+        versionCode 9
+        versionName '3.5'
         resValue 'string', 'app_name', 'BatteryLens'
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            release {
+                storeFile rootProject.file(envStoreFile)
+                storePassword envStorePassword
+                keyAlias envKeyAlias
+                keyPassword envKeyPassword
+            }
+        }
     }
 
     buildTypes {
         debug {
-            // Stable preview ID; SDK-only build reuses the 3.3 preview test key.
             applicationIdSuffix '.preview33'
             versionNameSuffix '-preview'
-            resValue 'string', 'app_name', 'BatteryLens 3.4 Preview'
+            resValue 'string', 'app_name', 'BatteryLens 3.5 Preview'
         }
         release {
             applicationIdSuffix '.preview33'
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Personal sideload build: signed with the local debug key so it updates in place.
-            signingConfig signingConfigs.debug
+            // Uses release keystore when configured via release.signing.properties or BATTERYLENS_* env vars;
+            // falls back to debug key for personal local sideload updates.
+            signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 
@@ -39,6 +61,10 @@ android {
 
     buildFeatures {
         resValues true
+    }
+
+    lint {
+        disable 'MissingTranslation'
     }
 }
 

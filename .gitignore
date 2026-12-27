@@ -21,8 +21,11 @@ app/build/
 .gradle/
 build/
 
-# Local configuration file (sdk path, etc)
+# Local configuration file (sdk path, signing keys, etc)
 local.properties
+release.signing.properties
+*.jks
+*.keystore
 
 # Android Studio / IntelliJ IDEA
 .idea/

@@ -47,9 +47,26 @@ final class OverviewPage {
     }
 
     void build(LinearLayout root) {
+        build(root, false);
+    }
+
+    void build(LinearLayout root, boolean twoPane) {
         built = true;
+        LinearLayout leftCol = root;
+        LinearLayout rightCol = root;
+        if (twoPane) {
+            LinearLayout columns = new LinearLayout(host);
+            columns.setOrientation(LinearLayout.HORIZONTAL);
+            leftCol = new LinearLayout(host);
+            leftCol.setOrientation(LinearLayout.VERTICAL);
+            rightCol = new LinearLayout(host);
+            rightCol.setOrientation(LinearLayout.VERTICAL);
+            columns.addView(leftCol, ui.weightedParams(1f, 0));
+            columns.addView(rightCol, ui.weightedParams(1f, 14));
+            root.addView(columns);
+        }
         LinearLayout live = ui.card(true);
-        root.addView(live);
+        leftCol.addView(live);
         live.addView(ui.eyebrow(R.string.eyebrow_right_now));
         gauge = new BatteryGaugeView(host);
         live.addView(gauge, new LinearLayout.LayoutParams(-1, ui.dp(196)));
@@ -65,7 +82,7 @@ final class OverviewPage {
         live.addView(ui.text(R.string.live_footnote, 12, ui.secondary, Typeface.NORMAL), ui.marginTop(12));
 
         LinearLayout hero = ui.card(true);
-        root.addView(hero, ui.marginTop(14));
+        leftCol.addView(hero, ui.marginTop(14));
         hero.addView(ui.eyebrow(R.string.eyebrow_battery_health));
         hero.addView(ui.text(R.string.health_subtitle, 13, ui.secondary, Typeface.NORMAL), ui.marginTop(6));
         healthValue = ui.text(R.string.health_learning, 40, ui.accent, Typeface.BOLD);
@@ -83,7 +100,7 @@ final class OverviewPage {
         });
         hero.addView(baselineSummary, ui.marginTop(10));
 
-        LinearLayout monitor = ui.section(root, R.string.section_session_monitor, R.string.subtitle_session_monitor);
+        LinearLayout monitor = ui.section(leftCol, R.string.section_session_monitor, R.string.subtitle_session_monitor);
         autoSwitch = new Switch(host);
         autoSwitch.setText(R.string.switch_auto_monitor);
         autoSwitch.setTextColor(ui.primary);
@@ -122,21 +139,22 @@ final class OverviewPage {
             host.refreshBattery();
         });
 
-        LinearLayout cycles = ui.section(root, R.string.section_cycles, R.string.subtitle_cycles);
+        LinearLayout cycles = ui.section(rightCol, R.string.section_cycles, R.string.subtitle_cycles);
+        if (twoPane) ((LinearLayout.LayoutParams) cycles.getLayoutParams()).topMargin = 0;
         LinearLayout[] cycleTiles = ui.addMetricPair(cycles, R.string.tile_lifetime_cycles, R.string.tile_observed_cycles);
         cyclesValue = (TextView) cycleTiles[0].getChildAt(1);
         observedValue = (TextView) cycleTiles[1].getChildAt(1);
         cycleExplanation = ui.textRaw("", 13, ui.secondary, Typeface.NORMAL);
         cycles.addView(cycleExplanation, ui.marginTop(12));
 
-        LinearLayout eta = ui.section(root, R.string.section_charging_time, R.string.subtitle_charging_time);
+        LinearLayout eta = ui.section(rightCol, R.string.section_charging_time, R.string.subtitle_charging_time);
         timeValue = ui.text(R.string.dash_placeholder, 24, ui.primary, Typeface.BOLD);
         timeValue.setFontFeatureSettings("tnum");
         eta.addView(timeValue, ui.marginTop(10));
         chargeInfo = ui.text(R.string.charge_waiting, 13, ui.secondary, Typeface.NORMAL);
         eta.addView(chargeInfo, ui.marginTop(8));
 
-        LinearLayout insights = ui.section(root, R.string.section_insights, R.string.subtitle_insights);
+        LinearLayout insights = ui.section(rightCol, R.string.section_insights, R.string.subtitle_insights);
         LinearLayout[] drainTiles = ui.addMetricPair(insights, R.string.tile_interactive_drain, R.string.tile_idle_drain);
         screenDrainValue = (TextView) drainTiles[0].getChildAt(1);
         idleDrainValue = (TextView) drainTiles[1].getChildAt(1);
@@ -177,12 +195,15 @@ final class OverviewPage {
         autoSwitch.setChecked(CalibrationStore.isAutoEnabled(host));
         updatingSwitch = false;
 
-        if (r == null) gauge.setLevel(-1, false, BatteryManager.BATTERY_STATUS_UNKNOWN, null);
+        if (r == null) gauge.setLevel(-1, false, BatteryManager.BATTERY_STATUS_UNKNOWN, null, false);
         else {
+            boolean bypassGauge = CalibrationStore.isBypassActive(host, r);
             double gaugePowerW = r.batterySidePowerW();
             double gaugeCurrMa = r.currentNowMa();
             String gaugeBadge = null;
-            if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
+            if (bypassGauge) {
+                gaugeBadge = ui.str(R.string.gauge_badge_bypass);
+            } else if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
                     && Double.isFinite(gaugePowerW) && gaugePowerW > 0
                     && (!Double.isFinite(gaugeCurrMa) || gaugeCurrMa > 0)) {
                 ChargeSpeed.Tier gaugeTier = r.chargeSpeedTier();
@@ -192,7 +213,7 @@ final class OverviewPage {
                         : R.string.gauge_badge_charging_fmt;
                 gaugeBadge = ui.str(badgeFmt, ui.one.format(gaugePowerW));
             }
-            gauge.setLevel(r.soc, r.isPlugged(), r.status, gaugeBadge);
+            gauge.setLevel(r.soc, r.isPlugged(), r.status, gaugeBadge, bypassGauge);
         }
         observedValue.setText(String.format(Locale.getDefault(), ui.str(R.string.fmt_two_decimal),
                 CalibrationStore.observedCycles(host)));
@@ -257,9 +278,15 @@ final class OverviewPage {
                 ? ui.str(R.string.dash_placeholder)
                 : ui.str(R.string.fmt_mah, ui.zero.format(selectedFcc)));
 
+        boolean bypassActive = CalibrationStore.isBypassActive(host, r);
         double powerW = r.batterySidePowerW();
         ChargeSpeed.Tier speedTier = r.chargeSpeedTier();
-        if (!Double.isNaN(powerW)) {
+        if (bypassActive) {
+            powerValue.setText(Double.isNaN(powerW)
+                    ? ui.str(R.string.speed_bypass)
+                    : ui.str(R.string.fmt_watts_tier, ui.one.format(powerW), ui.str(R.string.speed_bypass)));
+            powerValue.setTextColor(ui.accentBlue);
+        } else if (!Double.isNaN(powerW)) {
             boolean showTier = r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING
                     && speedTier != ChargeSpeed.Tier.NONE && speedTier != ChargeSpeed.Tier.NOT_GAINING;
             powerValue.setText(showTier
@@ -290,7 +317,7 @@ final class OverviewPage {
                 : ui.str(R.string.cycle_not_exposed);
         String sincePart = since > 0 ? ui.str(R.string.cycle_since_fmt, ui.formatShortDate(since)) : "";
         cycleExplanation.setText(ui.str(R.string.cycle_observed_explanation_fmt, cycleSrcPart, sincePart));
-        timeValue.setText(r.isPlugged() ? ui.formatDuration(r.chargeTimeMs) : ui.str(R.string.dash_placeholder));
+        timeValue.setText(r.isPlugged() && !bypassActive ? ui.formatDuration(r.chargeTimeMs) : ui.str(R.string.dash_placeholder));
 
         refreshInsights(r, sessions, estimate);
         updateAutoStatus(r);
@@ -304,6 +331,8 @@ final class OverviewPage {
         double power = r.batterySidePowerW();
         if (!r.isPlugged()) {
             chargeInfo.setText(R.string.charge_unplugged);
+        } else if (CalibrationStore.isBypassActive(host, r)) {
+            chargeInfo.setText(R.string.charge_bypass_active);
         } else if (r.status == BatteryManager.BATTERY_STATUS_NOT_CHARGING
                 || r.status == BatteryManager.BATTERY_STATUS_FULL) {
             chargeInfo.setText(R.string.charge_stopped_limit);
@@ -396,8 +425,16 @@ final class OverviewPage {
         String hotNote = insights.hotspotMs > 0
                 ? ui.str(R.string.hotspot_marked_fmt, ui.formatDuration(insights.hotspotMs))
                 : "";
+        String bypassNote = insights.bypassMs >= 60_000L
+                ? ui.str(R.string.bypass_observed_fmt, ui.formatDuration(insights.bypassMs))
+                : "";
+        int todayStress = BatteryHealthAnalysis.stressScoreFromDurations(
+                0L, insights.hotMs35, insights.hotMs40, 0L, 0L);
+        String stressNote = ui.str(R.string.daily_stress_score_fmt,
+                todayStress, BatteryHealthAnalysis.stressLabel(todayStress));
         dailyStress.setText(ui.str(R.string.daily_stress_fmt, tempPart,
-                ui.formatDuration(insights.hotMs35), ui.formatDuration(insights.hotMs40), idleWarn, hotNote));
+                ui.formatDuration(insights.hotMs35), ui.formatDuration(insights.hotMs40),
+                idleWarn, hotNote + bypassNote + stressNote));
 
         Double checkedHealth = resolveCheckedHealthPercent(estimate);
         MeasurementRules.MeasuredFade measured = CalibrationStore.measuredAnnualFade(sessions);

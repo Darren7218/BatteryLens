@@ -70,7 +70,9 @@ public class BatteryLensTileService extends TileService {
                 : (autoEnabled ? getString(R.string.qs_state_standby) : getString(R.string.qs_state_paused));
         if (r == null) return state;
         StringBuilder sb = new StringBuilder(state);
-        if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING) {
+        if (CalibrationStore.isBypassActive(this, r)) {
+            sb = new StringBuilder(getString(R.string.speed_bypass));
+        } else if (r.isPlugged() && r.status == BatteryManager.BATTERY_STATUS_CHARGING) {
             double powerW = r.batterySidePowerW();
             ChargeSpeed.Tier tier = r.chargeSpeedTier();
             if (Double.isFinite(powerW) && powerW > 0
@@ -90,6 +92,11 @@ public class BatteryLensTileService extends TileService {
             }
         } else if (r.isPlugged()) {
             sb.append(" · ").append(getString(R.string.status_charging));
+        } else {
+            long byp24h = TrendStore.cachedBypass24hMs();
+            if (byp24h >= 60_000L) {
+                sb.append(" · Bypass ").append(byp24h / 60_000L).append("m");
+            }
         }
         double tempC = r.temperatureC();
         if (Double.isFinite(tempC)) {
