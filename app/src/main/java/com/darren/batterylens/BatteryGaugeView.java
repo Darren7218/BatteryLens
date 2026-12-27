@@ -34,6 +34,7 @@ final class BatteryGaugeView extends View {
     private boolean plugged;
     private int status = BatteryManager.BATTERY_STATUS_UNKNOWN;
     private String badgeOverride;
+    private boolean bypass;
 
     BatteryGaugeView(Context c) {
         super(c);
@@ -69,20 +70,26 @@ final class BatteryGaugeView extends View {
     }
 
     void setLevel(double level, boolean plugged) {
-        setLevel(level, plugged, plugged ? BatteryManager.BATTERY_STATUS_CHARGING : BatteryManager.BATTERY_STATUS_DISCHARGING, null);
+        setLevel(level, plugged, plugged ? BatteryManager.BATTERY_STATUS_CHARGING : BatteryManager.BATTERY_STATUS_DISCHARGING, null, false);
     }
 
     void setLevel(double level, boolean plugged, int status) {
-        setLevel(level, plugged, status, null);
+        setLevel(level, plugged, status, null, false);
     }
 
     void setLevel(double level, boolean plugged, int status, String badgeOverride) {
+        setLevel(level, plugged, status, badgeOverride, false);
+    }
+
+    void setLevel(double level, boolean plugged, int status, String badgeOverride, boolean bypass) {
         boolean sameBadge = this.badgeOverride == null ? badgeOverride == null : this.badgeOverride.equals(badgeOverride);
-        if (this.level == level && this.plugged == plugged && this.status == status && sameBadge) return;
+        if (this.level == level && this.plugged == plugged && this.status == status
+                && sameBadge && this.bypass == bypass) return;
         this.level = level;
         this.plugged = plugged;
         this.status = status;
         this.badgeOverride = badgeOverride;
+        this.bypass = bypass;
         String stateText = badgeText();
         setContentDescription(MeasurementRules.validSoc(level)
                 ? "Battery " + Math.round(level) + " percent, " + stateText.toLowerCase(java.util.Locale.US)
@@ -92,7 +99,7 @@ final class BatteryGaugeView extends View {
 
     private int ringColor() {
         if (!MeasurementRules.validSoc(level)) return mint;
-        if (status == BatteryManager.BATTERY_STATUS_FULL || status == BatteryManager.BATTERY_STATUS_NOT_CHARGING) {
+        if (bypass || status == BatteryManager.BATTERY_STATUS_FULL || status == BatteryManager.BATTERY_STATUS_NOT_CHARGING) {
             return blue;
         }
         if (plugged) return mint;

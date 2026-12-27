@@ -49,4 +49,16 @@ public class InsightAnalysisTest {
         assertFalse(a.unusualIdle());
         assertTrue(Double.isNaN(a.baselineIdleRate));
     }
+
+    @Test public void measuresBypassChargingDurationWithoutTreatingAsDrain() {
+        List<TrendPoint> pts = new ArrayList<>();
+        for (int m = 0; m <= 20; m += 5) {
+            pts.add(new TrendPoint(NOW - (30 - m) * 60_000L, 1_000_000L + m * 60_000L, 1,
+                    55.0, 5.0, 34.5, true, true, true, false));
+        }
+        InsightAnalysis a = new InsightAnalysis(pts, NOW);
+        assertEquals(20 * 60_000L, a.bypassMs);
+        assertTrue(Double.isNaN(a.screenRate));
+        assertTrue(Double.isNaN(a.overallRate));
+    }
 }

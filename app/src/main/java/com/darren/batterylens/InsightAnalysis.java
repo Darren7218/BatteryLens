@@ -5,7 +5,7 @@ import java.util.List;
 /** Observed intervals only: no app attribution and no extrapolation across gaps. */
 final class InsightAnalysis {
     static final long HOUR = 3_600_000L;
-    final long screenMs, idleMs, hotMs35, hotMs40, hotspotMs;
+    final long screenMs, idleMs, hotMs35, hotMs40, hotspotMs, bypassMs;
     final double screenRate, idleRate, overallRate, peakTemp, recentIdleRate, baselineIdleRate;
     final boolean runtimeWellSampled;
 
@@ -21,7 +21,7 @@ final class InsightAnalysis {
     InsightAnalysis(List<TrendPoint> points, long now) {
         Bucket on = new Bucket(), off = new Bucket(), all = new Bucket();
         Bucket recentOff = new Bucket(), earlierOff = new Bucket();
-        long above35 = 0, above40 = 0, hotspot = 0;
+        long above35 = 0, above40 = 0, hotspot = 0, bypass = 0;
         double peak = Double.NaN;
         for (int i = 0; i < points.size(); i++) {
             TrendPoint p = points.get(i);
@@ -37,6 +37,15 @@ final class InsightAnalysis {
                 if (before.temperatureC >= 40 && p.temperatureC >= 40) above40 += duration;
             }
             if (before.hotspotMarked && p.hotspotMarked) hotspot += duration;
+            if (p.plugged && before.plugged
+                    && MeasurementRules.validSoc(p.soc) && MeasurementRules.validSoc(before.soc)
+                    && p.soc < 98.0 && before.soc < 98.0
+                    && Math.abs(p.soc - before.soc) <= 0.5
+                    && Double.isFinite(p.currentMa) && Double.isFinite(before.currentMa)
+                    && Math.abs(p.currentMa) <= ChargeSpeed.BYPASS_CURRENT_AUTO_MA
+                    && Math.abs(before.currentMa) <= ChargeSpeed.BYPASS_CURRENT_AUTO_MA) {
+                bypass += duration;
+            }
             if (p.plugged || before.plugged || !MeasurementRules.validSoc(p.soc)
                     || !MeasurementRules.validSoc(before.soc)) continue;
             double drop = before.soc - p.soc;
@@ -52,7 +61,7 @@ final class InsightAnalysis {
             }
         }
         screenMs = on.ms; idleMs = off.ms; hotMs35 = above35; hotMs40 = above40;
-        hotspotMs = hotspot; peakTemp = peak;
+        hotspotMs = hotspot; bypassMs = bypass; peakTemp = peak;
         screenRate = on.rate(20 * 60_000L, 2);
         idleRate = off.rate(60 * 60_000L, 1);
         overallRate = all.rate(30 * 60_000L, 2);

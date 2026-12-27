@@ -58,4 +58,20 @@ public class ChargeSpeedTest {
         assertFalse(ChargeSpeed.isThrottledBelowNegotiated(45.0, 40.0, 3.2, 25.0)); // thermal limit
         assertFalse(ChargeSpeed.isThrottledBelowNegotiated(45.0, 31.0, 18.0, 25.0)); // normal fast charge
     }
+
+    @Test
+    public void detectsBypassChargingWithoutConfusingProtectionLimits() {
+        // Auto-detects plugged bypass while gaming at mid-level SoC (e.g. 52% at ~0 mA or NOT_CHARGING)
+        assertTrue(ChargeSpeed.isBypassCharging(true, BatteryManager.BATTERY_STATUS_NOT_CHARGING, 52.0, -15.0, 80, false));
+        assertTrue(ChargeSpeed.isBypassCharging(true, BatteryManager.BATTERY_STATUS_CHARGING, 52.0, 12.0, 80, false));
+
+        // 80% / 85% protection stops stay normal "paused at limit" unless manual gaming bypass mode is enabled
+        assertFalse(ChargeSpeed.isBypassCharging(true, BatteryManager.BATTERY_STATUS_NOT_CHARGING, 80.0, 0.0, 80, false));
+        assertFalse(ChargeSpeed.isBypassCharging(true, BatteryManager.BATTERY_STATUS_NOT_CHARGING, 85.0, 0.0, 0, false));
+        assertTrue(ChargeSpeed.isBypassCharging(true, BatteryManager.BATTERY_STATUS_NOT_CHARGING, 80.0, 0.0, 80, true));
+
+        // Active fast charging or unplugged states are never classified as bypass
+        assertFalse(ChargeSpeed.isBypassCharging(true, BatteryManager.BATTERY_STATUS_CHARGING, 52.0, 3200.0, 80, true));
+        assertFalse(ChargeSpeed.isBypassCharging(false, BatteryManager.BATTERY_STATUS_DISCHARGING, 52.0, -500.0, 80, true));
+    }
 }

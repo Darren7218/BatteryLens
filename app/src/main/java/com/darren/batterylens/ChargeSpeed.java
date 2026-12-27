@@ -16,6 +16,8 @@ final class ChargeSpeed {
     static final double SLOW_MAX_W = 5.0;
     static final double STANDARD_MAX_W = 13.0;
     static final double FAST_MAX_W = 22.0;
+    static final double BYPASS_CURRENT_AUTO_MA = 60.0;
+    static final double BYPASS_CURRENT_MANUAL_MA = 120.0;
 
     private ChargeSpeed() { }
 
@@ -63,6 +65,26 @@ final class ChargeSpeed {
                 && (!Double.isFinite(tempC) || tempC < 38.0)
                 && Double.isFinite(negotiatedMaxW) && negotiatedMaxW >= 15.0
                 && Double.isFinite(livePowerW) && livePowerW > 0.0 && livePowerW < SLOW_MAX_W;
+    }
+
+    /** Detects hardware bypass charging where external power runs the phone without charging the battery. */
+    static boolean isBypassCharging(
+            boolean plugged, int status, double soc, double currentNowMa,
+            int protectionLimitPct, boolean manualBypassEnabled) {
+        if (!plugged || !MeasurementRules.validSoc(soc) || soc >= 98.0
+                || status == BatteryManager.BATTERY_STATUS_FULL) {
+            return false;
+        }
+        boolean statusStopped = (status == BatteryManager.BATTERY_STATUS_NOT_CHARGING);
+        if (manualBypassEnabled) {
+            return statusStopped
+                    || (Double.isFinite(currentNowMa) && Math.abs(currentNowMa) <= BYPASS_CURRENT_MANUAL_MA);
+        }
+        if (soc < 15.0) return false;
+        boolean atLimit = MeasurementRules.pausedLimit(protectionLimitPct, soc, true) >= 0;
+        if (atLimit) return false;
+        return statusStopped
+                || (Double.isFinite(currentNowMa) && Math.abs(currentNowMa) <= BYPASS_CURRENT_AUTO_MA);
     }
 
     static String shortLabel(Tier tier) {
